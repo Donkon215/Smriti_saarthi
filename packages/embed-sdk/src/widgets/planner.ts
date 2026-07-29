@@ -42,7 +42,7 @@ export class PlannerWidget {
             }).join('')
         }
         <div style="text-align:center;font-size:11px;color:#9ca3af;margin-top:8px;">
-          Powered by <a href="https://vidyai.in" style="color:inherit;" target="_blank">VidyAI</a>
+          Powered by <a href="https://vidyai.in" style="color:inherit;" target="_blank">Smriti Saarthi</a>
         </div>
       `;
     } catch (err) {
