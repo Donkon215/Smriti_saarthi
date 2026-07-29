@@ -213,7 +213,7 @@ export class TutorWidget {
     // Bubble button
     const bubble = document.createElement('button');
     bubble.id = 'vidyai-tutor-bubble';
-    bubble.title = 'Ask VidyAI Tutor';
+    bubble.title = 'Ask Smriti Saarthi Tutor';
     bubble.innerHTML = '🎓';
     bubble.addEventListener('click', () => this._toggle());
     document.body.appendChild(bubble);
@@ -251,7 +251,7 @@ export class TutorWidget {
     panel.innerHTML = `
       <div class="vidyai-header">
         <span>🎓</span>
-        <span>VidyAI Tutor</span>
+        <span>Smriti Saarthi Tutor</span>
         <button class="vidyai-header-close" title="Close">✕</button>
       </div>
       <div class="vidyai-messages" id="vidyai-msgs">
@@ -269,7 +269,7 @@ export class TutorWidget {
         <button class="vidyai-send" id="vidyai-tutor-send" title="Send">➤</button>
       </div>
       <div class="vidyai-powered">
-        Powered by <a href="https://vidyai.in" target="_blank" rel="noopener">VidyAI</a>
+        Powered by <a href="https://vidyai.in" target="_blank" rel="noopener">Smriti Saarthi</a>
       </div>
     `;
 

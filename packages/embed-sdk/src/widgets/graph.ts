@@ -56,7 +56,7 @@ export class GraphWidget {
           ${concepts.length > 60 ? `<span style="color:#6b7280;font-size:12px;align-self:center;">+${concepts.length - 60} more</span>` : ''}
         </div>
         <div style="text-align:center;font-size:11px;color:#9ca3af;margin-top:12px;">
-          Powered by <a href="https://vidyai.in" style="color:inherit;" target="_blank">VidyAI</a>
+          Powered by <a href="https://vidyai.in" style="color:inherit;" target="_blank">Smriti Saarthi</a>
         </div>
       `;
     } catch (err) {
