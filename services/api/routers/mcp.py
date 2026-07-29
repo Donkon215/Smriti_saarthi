@@ -18,6 +18,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from fastmcp import FastMCP
 
+from ..config import get_brand_config
 from ..dependencies_partner import validate_partner_token
 from ..utils.supabase_client import get_supabase_service_client
 from ..utils.usage_meter import record_usage
@@ -29,7 +30,8 @@ from ..models.schemas import ExamType
 
 logger = logging.getLogger(__name__)
 
-mcp = FastMCP("VidyAI MCP")
+brand = get_brand_config()
+mcp = FastMCP(f"{brand.public_product_name} MCP")
 
 # ── Auth helper ────────────────────────────────────────────────────────────────
 

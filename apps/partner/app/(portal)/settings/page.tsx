@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { BRAND } from "@/lib/brand";
 import { partnerApi } from "@/lib/api/partner-client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -95,7 +96,7 @@ export default function SettingsPage() {
           </CardTitle>
           <CardDescription>
             Domains from which your embed SDK is allowed to make API calls. Add every domain
-            where you embed VidyAI widgets.
+            where you embed {BRAND.publicName} widgets.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -148,7 +149,7 @@ export default function SettingsPage() {
             Webhook URL
           </CardTitle>
           <CardDescription>
-            VidyAI will POST signed events here when async tasks complete (video processed, plan
+            {BRAND.publicName} will POST signed events here when async tasks complete (video processed, plan
             generated, test graded). Payload is signed with{" "}
             <code className="text-xs">X-VidyAI-Signature: sha256=…</code>
           </CardDescription>

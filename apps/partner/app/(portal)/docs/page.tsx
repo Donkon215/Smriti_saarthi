@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tantml:function_calls>
+<invoke name="toast" } from "sonner";
+import { BRAND } from "@/lib/brand";
 import { partnerApi } from "@/lib/api/partner-client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -159,7 +160,7 @@ def verify_signature(raw_body: bytes, header: str, secret: str) -> bool:
       <div>
         <h1 className="text-2xl font-bold">Docs & SDK</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Everything you need to embed VidyAI into your platform.
+          Everything you need to embed {BRAND.publicName} into your platform.
         </p>
       </div>
 
@@ -177,7 +178,7 @@ def verify_signature(raw_body: bytes, header: str, secret: str) -> bool:
             <CardHeader>
               <CardTitle className="text-base">Step 1 — Add the embed script</CardTitle>
               <CardDescription>
-                Paste this snippet into any page where you want VidyAI widgets. Your server
+                Paste this snippet into any page where you want {BRAND.publicName} widgets. Your server
                 must exchange your API key for a short-lived embed token so the secret is never
                 exposed in the browser.
               </CardDescription>
@@ -218,7 +219,7 @@ def verify_signature(raw_body: bytes, header: str, secret: str) -> bool:
             <CardHeader>
               <CardTitle className="text-base">Direct MCP JSON-RPC (server-to-server)</CardTitle>
               <CardDescription>
-                Use this when you want to call VidyAI tools from your own LLM agent or backend
+                Use this when you want to call {BRAND.publicName} tools from your own LLM agent or backend
                 without the browser SDK. Supports JSON-RPC 2.0 + SSE streaming for tutor answers.
               </CardDescription>
             </CardHeader>

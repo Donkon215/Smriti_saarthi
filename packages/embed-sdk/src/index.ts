@@ -118,7 +118,11 @@ function _assertInit(): void {
 
 export default VidyAI;
 
+// Compatibility alias for the new brand name
+export { VidyAI as SmritiSaarthi };
+
 // Also expose on window for <script> tag usage
 if (typeof window !== 'undefined') {
   (window as unknown as Record<string, unknown>).VidyAI = VidyAI;
+  (window as unknown as Record<string, unknown>).SmritiSaarthi = VidyAI; // Alias pointing to same object
 }
