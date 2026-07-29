@@ -2,7 +2,7 @@
 import uuid
 import pytest
 from unittest.mock import patch, MagicMock
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from .conftest import make_sb_mock
 
 PARTNER_ID = str(uuid.uuid4())
@@ -13,8 +13,8 @@ PARTNER_CTX = {
     "partner_name": "PhysicsWallah",
     "key_id": KEY_ID,
     "tier": "starter",
-    "allowed_features": ["tutor", "retention", "planner", "mcq", "content"],
-    "scopes": ["tutor:read", "retention:write"],
+    "allowed_features": ["tutor", "retention", "planner", "mcq", "knowledge", "content"],
+    "scopes": ["tutor", "retention"],
 }
 
 
@@ -36,7 +36,7 @@ async def test_create_key(partner_client):
         async with AsyncClient(transport=ASGITransport(app=partner_client), base_url="http://test") as c:
             r = await c.post("/api/v1/partner/keys", json={
                 "name": "Production Key",
-                "scopes": ["tutor:read", "retention:write"],
+                "scopes": ["tutor", "retention"],
             })
 
     assert r.status_code == 201
@@ -60,7 +60,7 @@ async def test_create_key_with_expiry(partner_client):
         async with AsyncClient(transport=ASGITransport(app=partner_client), base_url="http://test") as c:
             r = await c.post("/api/v1/partner/keys", json={
                 "name": "Expiring Key",
-                "scopes": ["tutor:read"],
+                "scopes": ["tutor"],
                 "expires_at": expires,
             })
     assert r.status_code == 201
@@ -141,6 +141,9 @@ async def test_get_usage(partner_client):
     assert by_tool["solve_doubt"] == 2
     assert by_tool["get_study_plan"] == 1
     assert len(body["by_day"]) == 2  # 2 distinct dates
+    chain.gte.assert_called_once_with("called_at", "2024-01-01T00:00:00+00:00")
+    chain.lt.assert_called_once_with("called_at", "2024-02-01T00:00:00+00:00")
+    chain.lte.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -157,6 +160,38 @@ async def test_get_usage_filter_by_tool(partner_client):
 
     assert r.status_code == 200
     assert r.json()["total_calls"] == 1
+
+
+@pytest.mark.asyncio
+async def test_get_usage_defaults_to_latest_30_utc_days(partner_client):
+    from httpx import AsyncClient, ASGITransport
+    sb, chain, exe = make_sb_mock()
+
+    with (
+        patch("services.api.routers.partner.get_supabase_service_client", return_value=sb),
+        patch("services.api.routers.partner.datetime") as mocked_datetime,
+    ):
+        mocked_datetime.now.return_value = datetime(2026, 7, 29, 12, tzinfo=timezone.utc)
+        mocked_datetime.combine.side_effect = datetime.combine
+        async with AsyncClient(transport=ASGITransport(app=partner_client), base_url="http://test") as c:
+            r = await c.get("/api/v1/partner/usage")
+
+    assert r.status_code == 200
+    chain.gte.assert_called_once_with("called_at", "2026-06-30T00:00:00+00:00")
+    chain.lt.assert_called_once_with("called_at", "2026-07-30T00:00:00+00:00")
+
+
+@pytest.mark.asyncio
+async def test_get_usage_rejects_reversed_date_range(partner_client):
+    from httpx import AsyncClient, ASGITransport
+    sb, chain, exe = make_sb_mock()
+
+    with patch("services.api.routers.partner.get_supabase_service_client", return_value=sb):
+        async with AsyncClient(transport=ASGITransport(app=partner_client), base_url="http://test") as c:
+            r = await c.get("/api/v1/partner/usage?from=2026-07-30&to=2026-07-29")
+
+    assert r.status_code == 400
+    chain.execute.assert_not_called()
 
 
 @pytest.mark.asyncio

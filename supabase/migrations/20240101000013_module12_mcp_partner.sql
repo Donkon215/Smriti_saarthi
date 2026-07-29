@@ -12,7 +12,7 @@ CREATE TABLE partner_organizations (
   billing_cycle_start date,
   stripe_customer_id text,
   is_active boolean DEFAULT true,
-  allowed_features text[] DEFAULT ARRAY['tutor','retention','planner','mcq','content'],
+  allowed_features text[] DEFAULT ARRAY['tutor','retention','planner','mcq','knowledge','content'],
   webhook_url text,
   metadata jsonb DEFAULT '{}',
   created_at timestamptz DEFAULT now(),
@@ -37,7 +37,7 @@ CREATE TABLE partner_api_keys (
 CREATE TABLE partner_api_usage (
   id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
   partner_id uuid NOT NULL REFERENCES partner_organizations(id),
-  api_key_id uuid NOT NULL REFERENCES partner_api_keys(id),
+  api_key_id uuid REFERENCES partner_api_keys(id),
   tool_name text NOT NULL,
   called_at timestamptz DEFAULT now(),
   latency_ms integer,

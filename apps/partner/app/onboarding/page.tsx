@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import { Zap, Building2, Code2, CheckCircle2, ArrowRight, Copy, Key } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { createClient } from "@/lib/supabase/client";
 import { partnerApi } from "@/lib/api/partner-client";
 
 const STEPS = [
@@ -18,13 +18,13 @@ const STEPS = [
   { id: 4, title: "All set",        icon: CheckCircle2 },
 ];
 
-const ALL_FEATURES = ["tutor", "planner", "tests", "graph", "knowledge", "content"];
+const ALL_FEATURES = ["tutor", "retention", "planner", "mcq", "knowledge", "content"];
 const FEATURE_META: Record<string, { label: string; desc: string }> = {
   tutor:     { label: "AI Tutor",          desc: "RAG-grounded doubt solver" },
   planner:   { label: "Study Planner",     desc: "AI daily plan generator" },
-  tests:     { label: "MCQ / PYQ Tests",   desc: "Adaptive JEE/NEET quizzes" },
-  graph:     { label: "Knowledge Graph",   desc: "Concept mastery visualisation" },
-  knowledge: { label: "Knowledge Base",    desc: "Search uploaded documents" },
+  retention: { label: "Revision Scheduler", desc: "FSRS review decks and mastery updates" },
+  mcq:       { label: "MCQ / PYQ Tests",   desc: "Adaptive JEE/NEET quizzes" },
+  knowledge: { label: "Knowledge",         desc: "Document search and mastery graph" },
   content:   { label: "Content Processor", desc: "YouTube → structured notes" },
 };
 
@@ -32,26 +32,25 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export default function OnboardingPage() {
   const router = useRouter();
+  const { data: session, status } = useSession();
   const [step, setStep]         = useState(1);
   const [orgName, setOrgName]   = useState("");
   const [website, setWebsite]   = useState("");
   const [saving, setSaving]     = useState(false);
-  const [features, setFeatures] = useState(["tutor", "planner", "tests"]);
+  const [features, setFeatures] = useState(["tutor", "planner", "mcq"]);
   const [copied, setCopied]     = useState(false);
   const [partnerName, setPartnerName] = useState("");
   const [authReady, setAuthReady] = useState(false);
 
   // Ensure user is logged in — redirect to login if not
   useEffect(() => {
-    const supabase = createClient();
-    supabase.auth.getSession().then(({ data }) => {
-      if (!data.session) {
-        router.replace("/login");
-      } else {
-        setAuthReady(true);
-      }
-    });
-  }, [router]);
+    if (status === "loading") return;
+    if (!session) {
+      router.replace("/login");
+      return;
+    }
+    setAuthReady(true);
+  }, [router, session, status]);
 
   function toggleFeature(f: string) {
     setFeatures(p => p.includes(f) ? p.filter(x => x !== f) : [...p, f]);
@@ -83,7 +82,7 @@ export default function OnboardingPage() {
   // Your server: POST ${API_URL}/api/v1/embed/session
   // with your API key → returns a short-lived embed token
   VidyAI.init({ embedToken: "et_...", theme: "light", language: "en" });
-${features.includes("tutor")     ? '  VidyAI.tutor("#vidyai-tutor");\n' : ""}${features.includes("planner")   ? '  VidyAI.planner("#vidyai-planner");\n' : ""}${features.includes("tests")     ? '  VidyAI.tests("#vidyai-tests");\n' : ""}${features.includes("graph")     ? '  VidyAI.graph("#vidyai-graph");\n' : ""}${features.includes("knowledge") ? '  VidyAI.knowledge("#vidyai-kb");\n' : ""}${features.includes("content")   ? '  VidyAI.content("#vidyai-content");\n' : ""}</script>`;
+${features.includes("tutor")     ? '  VidyAI.tutor("#vidyai-tutor");\n' : ""}${features.includes("planner")   ? '  VidyAI.planner("#vidyai-planner");\n' : ""}${features.includes("mcq")       ? '  VidyAI.tests("#vidyai-tests");\n' : ""}${features.includes("knowledge") ? '  VidyAI.graph("#vidyai-graph");\n  VidyAI.knowledge("#vidyai-kb");\n' : ""}${features.includes("content")   ? '  VidyAI.content("#vidyai-content");\n' : ""}</script>`;
 
   function copySnippet() {
     navigator.clipboard.writeText(embedSnippet);

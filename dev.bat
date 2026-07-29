@@ -27,8 +27,8 @@ if errorlevel 1 (
 
 echo.
 echo %GREEN%[  ok ]%NC% Dev stack ready
-echo   Supabase Studio : http://localhost:54323
-echo   Postgres        : postgresql://postgres:postgres@localhost:54322/postgres
+echo   Supabase Studio : http://localhost:54423
+echo   Postgres        : postgresql://postgres:postgres@localhost:54422/postgres
 echo   Redis           : redis://localhost:6379
 echo   RabbitMQ UI     : http://localhost:15672  (vidyai / vidyai_dev)
 echo.

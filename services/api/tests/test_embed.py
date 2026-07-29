@@ -14,8 +14,8 @@ PARTNER_CTX = {
     "partner_name": "TestCo",
     "key_id": str(uuid.uuid4()),
     "tier": "starter",
-    "allowed_features": ["tutor", "planner", "tests", "graph", "knowledge", "content"],
-    "scopes": ["tutor", "planner", "tests"],
+    "allowed_features": ["tutor", "retention", "planner", "mcq", "knowledge", "content"],
+    "scopes": ["tutor", "planner", "mcq"],
     "student_id": None,
     "token_type": "api_key",
 }
@@ -53,7 +53,7 @@ async def test_create_embed_session(partner_client):
     body = r.json()
     assert body["embed_token"].startswith("et_")
     assert "expires_at" in body
-    assert set(body["features"]).issubset({"tutor", "planner", "tests", "graph", "knowledge", "content"})
+    assert set(body["features"]).issubset({"tutor", "retention", "planner", "mcq", "knowledge", "content"})
     assert body["student_id"] == "student_abc"
     assert body["ttl_minutes"] == 60
 

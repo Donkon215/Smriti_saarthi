@@ -2,9 +2,9 @@
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
+import { signOut, useSession } from "next-auth/react";
 import { LayoutDashboard, Key, BarChart2, Users, BookOpen, Settings, LogOut, Zap, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { createClient } from "@/lib/supabase/client";
 import { partnerApi } from "@/lib/api/partner-client";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
@@ -61,33 +61,31 @@ function SidebarContent({ pathname, onSignOut, onNavigate }: {
 export default function PortalLayout({ children }: { children: React.ReactNode }) {
   const router   = useRouter();
   const pathname = usePathname();
+  const { data: session, status } = useSession();
   const [ready, setReady]         = useState(false);
   const [validated, setValidated] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
-    if (validated) { setReady(true); return; }
-
-    const supabase = createClient();
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!data.session) {
-        router.replace("/login");
-        return;
-      }
-      try {
-        await partnerApi.validate();
+    if (status === "loading") return;
+    if (!session) {
+      router.replace("/login");
+      return;
+    }
+    if (validated) {
+      setReady(true);
+      return;
+    }
+    partnerApi.validate()
+      .then(() => {
         setValidated(true);
         setReady(true);
-      } catch {
-        router.replace("/onboarding");
-      }
-    });
-  }, [pathname, router, validated]);
+      })
+      .catch(() => router.replace("/onboarding"));
+  }, [pathname, router, session, status, validated]);
 
-  async function signOut() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
-    router.push("/login");
+  async function handleSignOut() {
+    await signOut({ callbackUrl: "/login" });
   }
 
   if (!ready) return null;
@@ -96,7 +94,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
     <div className="flex h-screen overflow-hidden bg-background">
       {/* Desktop sidebar */}
       <aside className="hidden md:flex h-full w-60 flex-col border-r bg-card">
-        <SidebarContent pathname={pathname} onSignOut={signOut} />
+        <SidebarContent pathname={pathname} onSignOut={handleSignOut} />
       </aside>
 
       <div className="flex-1 flex flex-col overflow-hidden">
@@ -117,7 +115,7 @@ export default function PortalLayout({ children }: { children: React.ReactNode }
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
           <SheetContent side="left" className="w-60 p-0 flex flex-col">
             <SheetTitle className="sr-only">Navigation</SheetTitle>
-            <SidebarContent pathname={pathname} onSignOut={signOut} onNavigate={() => setMobileOpen(false)} />
+            <SidebarContent pathname={pathname} onSignOut={handleSignOut} onNavigate={() => setMobileOpen(false)} />
           </SheetContent>
         </Sheet>
 

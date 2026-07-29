@@ -1,99 +1,63 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+PYTHON="$ROOT/services/api/venv/bin/python"
 
-# ── Colors ──────────────────────────────────────────────────────────
-RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; CYAN='\033[0;36m'; NC='\033[0m'
-
-log()  { echo -e "${CYAN}[start]${NC} $*"; }
-ok()   { echo -e "${GREEN}[  ok ]${NC} $*"; }
-warn() { echo -e "${YELLOW}[ warn]${NC} $*"; }
-err()  { echo -e "${RED}[error]${NC} $*"; }
-
-# ── Kill any leftover processes ──────────────────────────────────────
-log "Stopping any running services..."
-pkill -f "uvicorn services.api" 2>/dev/null || true
-pkill -f "next dev"             2>/dev/null || true
-sleep 1
-
-# ── Verify .env files exist ──────────────────────────────────────────
-if [ ! -f "$ROOT/.env" ]; then
-  err ".env not found at $ROOT/.env"
-  exit 1
-fi
-if [ ! -f "$ROOT/apps/web/.env.local" ]; then
-  warn "apps/web/.env.local not found — student app may not connect to Supabase"
-fi
-if [ ! -f "$ROOT/apps/partner/.env.local" ]; then
-  warn "apps/partner/.env.local not found — partner portal may not connect to Supabase"
-fi
-
-# ── Log directory ────────────────────────────────────────────────────
-mkdir -p "$ROOT/logs"
-
-# ── Start Backend (FastAPI) ──────────────────────────────────────────
-log "Starting backend on :8000 ..."
-(
-  cd "$ROOT"
-  source .env 2>/dev/null || true
-  services/api/venv/bin/uvicorn services.api.main:app \
-    --host 0.0.0.0 --port 8000 --reload \
-    >> "$ROOT/logs/backend.log" 2>&1
-) &
-BACKEND_PID=$!
-
-# ── Start Student App (Next.js) ──────────────────────────────────────
-log "Starting student app on :3000 ..."
-(
-  cd "$ROOT/apps/web"
-  node_modules/.bin/next dev --port 3000 \
-    >> "$ROOT/logs/frontend.log" 2>&1
-) &
-FRONTEND_PID=$!
-
-# ── Start Partner Portal (Next.js) ───────────────────────────────────
-log "Starting partner portal on :3001 ..."
-(
-  cd "$ROOT/apps/partner"
-  node_modules/.bin/next dev --port 3001 \
-    >> "$ROOT/logs/partner.log" 2>&1
-) &
-PARTNER_PID=$!
-
-# ── Wait for services to be ready ───────────────────────────────────
-log "Waiting for services to come up..."
-
-for i in $(seq 1 30); do
-  sleep 1
-  BACKEND_UP=false; FRONTEND_UP=false; PARTNER_UP=false
-  curl -sf http://localhost:8000/health > /dev/null 2>&1 && BACKEND_UP=true
-  curl -sf http://localhost:3000        > /dev/null 2>&1 && FRONTEND_UP=true
-  curl -sf http://localhost:3001        > /dev/null 2>&1 && PARTNER_UP=true
-
-  if $BACKEND_UP && $FRONTEND_UP && $PARTNER_UP; then
-    break
+require_file() {
+  if [[ ! -e "$1" ]]; then
+    echo "[error] Missing $1"
+    exit 1
   fi
-done
+}
 
-echo ""
-if $BACKEND_UP;  then ok "Backend        → http://localhost:8000"; else err "Backend        failed to start (check logs/backend.log)";  fi
-if $FRONTEND_UP; then ok "Student app    → http://localhost:3000"; else err "Student app    failed to start (check logs/frontend.log)"; fi
-if $PARTNER_UP;  then ok "Partner portal → http://localhost:3001"; else err "Partner portal failed to start (check logs/partner.log)";  fi
-echo ""
+command -v docker >/dev/null || { echo "[error] Docker is not installed."; exit 1; }
+command -v npm >/dev/null || { echo "[error] Node.js/npm is not installed."; exit 1; }
+docker info >/dev/null 2>&1 || { echo "[error] Docker is not running."; exit 1; }
 
-# ── Tail logs ────────────────────────────────────────────────────────
-log "Tailing logs (Ctrl+C to stop all services)..."
+require_file "$PYTHON"
+require_file "$ROOT/.env"
+require_file "$ROOT/apps/web/.env.local"
+require_file "$ROOT/apps/partner/.env.local"
+require_file "$ROOT/apps/web/node_modules"
+require_file "$ROOT/apps/partner/node_modules"
+
+echo "[start] Starting local Supabase..."
+(cd "$ROOT" && npx --yes supabase start)
+
+echo "[start] Starting Redis and RabbitMQ..."
+docker compose -f "$ROOT/infra/docker-compose.yml" up -d
+
+mkdir -p "$ROOT/logs" "$ROOT/.runtime"
+PIDS=()
 
 cleanup() {
-  echo ""
-  log "Shutting down..."
-  kill $BACKEND_PID $FRONTEND_PID $PARTNER_PID 2>/dev/null || true
-  pkill -f "uvicorn services.api" 2>/dev/null || true
-  pkill -f "next dev"             2>/dev/null || true
-  ok "All services stopped."
-  exit 0
+  echo "[stop] Stopping application processes..."
+  kill "${PIDS[@]}" 2>/dev/null || true
 }
-trap cleanup SIGINT SIGTERM
+trap cleanup EXIT INT TERM
 
-tail -f "$ROOT/logs/backend.log" "$ROOT/logs/frontend.log" "$ROOT/logs/partner.log"
+echo "[start] Launching API, portals, worker, and scheduler..."
+(cd "$ROOT" && "$PYTHON" -m uvicorn services.api.main:app --host 0.0.0.0 --port 8000 --reload >logs/api.log 2>&1) &
+PIDS=("$!")
+(cd "$ROOT/apps/web" && npm run dev >"$ROOT/logs/student.log" 2>&1) & PIDS+=("$!")
+(cd "$ROOT/apps/partner" && npm run dev >"$ROOT/logs/partner.log" 2>&1) & PIDS+=("$!")
+(cd "$ROOT" && "$PYTHON" -m celery -A services.api.workers.celery_app:celery_app worker --loglevel=info >logs/worker.log 2>&1) & PIDS+=("$!")
+(cd "$ROOT" && "$PYTHON" -m celery -A services.api.workers.celery_app:celery_app beat --loglevel=info --schedule=.runtime/celerybeat-schedule >logs/beat.log 2>&1) & PIDS+=("$!")
+
+for _ in $(seq 1 45); do
+  api=0; web=0; partner=0
+  curl -fsS http://localhost:8000/health >/dev/null 2>&1 && api=1
+  curl -fsS http://localhost:3000 >/dev/null 2>&1 && web=1
+  curl -fsS http://localhost:3001 >/dev/null 2>&1 && partner=1
+  [[ $api -eq 1 && $web -eq 1 && $partner -eq 1 ]] && break
+  sleep 1
+done
+
+echo "[info] Student portal  http://localhost:3000"
+echo "[info] Partner portal  http://localhost:3001"
+echo "[info] API docs        http://localhost:8000/docs"
+echo "[info] Supabase Studio http://localhost:54423"
+echo "[info] RabbitMQ UI     http://localhost:15672"
+echo "[info] Tailing logs; press Ctrl+C to stop application processes."
+tail -f "$ROOT/logs/api.log" "$ROOT/logs/student.log" "$ROOT/logs/partner.log" "$ROOT/logs/worker.log" "$ROOT/logs/beat.log"

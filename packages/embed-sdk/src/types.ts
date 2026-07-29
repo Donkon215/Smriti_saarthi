@@ -1,4 +1,4 @@
-export type Feature = 'tutor' | 'planner' | 'tests' | 'graph' | 'knowledge' | 'content';
+export type Feature = 'tutor' | 'retention' | 'planner' | 'mcq' | 'knowledge' | 'content';
 export type Theme = 'light' | 'dark';
 export type Language = 'en' | 'hi' | 'hinglish';
 

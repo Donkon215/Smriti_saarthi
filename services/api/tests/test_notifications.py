@@ -82,6 +82,7 @@ async def test_update_preferences(client):
         r = await client.patch("/api/v1/notifications/preferences", json={"revision_reminders": False})
 
     assert r.status_code == 200
+    assert chain.upsert.call_args.kwargs == {"on_conflict": "user_id"}
 
 
 @pytest.mark.asyncio
@@ -94,3 +95,4 @@ async def test_register_fcm(client):
 
     assert r.status_code == 200
     assert r.json()["success"] is True
+    assert chain.upsert.call_args.kwargs == {"on_conflict": "user_id"}

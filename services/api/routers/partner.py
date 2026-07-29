@@ -7,11 +7,12 @@ import uuid
 import secrets
 import hashlib
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta, timezone
 from fastapi import APIRouter, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from ..dependencies_partner import CurrentPartner
+from ..partner_features import PARTNER_FEATURES
 from ..utils.supabase_client import get_supabase_service_client
 
 logger = logging.getLogger(__name__)
@@ -37,9 +38,24 @@ class CreateKeyRequest(BaseModel):
     scopes: list[str]
     expires_at: date | None = None
 
+    @field_validator("scopes")
+    @classmethod
+    def validate_scopes(cls, scopes: list[str]) -> list[str]:
+        unknown = set(scopes) - PARTNER_FEATURES
+        if unknown:
+            raise ValueError(f"Unsupported feature scopes: {', '.join(sorted(unknown))}")
+        if not scopes:
+            raise ValueError("At least one feature scope is required")
+        return list(dict.fromkeys(scopes))
+
 
 @router.post("/keys", status_code=status.HTTP_201_CREATED)
 async def create_api_key(body: CreateKeyRequest, partner: CurrentPartner):
+    if not set(body.scopes).issubset(set(partner["allowed_features"] or [])):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"error": "feature_not_permitted", "code": "FEATURE_NOT_PERMITTED"},
+        )
     client = get_supabase_service_client()
     raw_key, prefix, key_hash = _generate_api_key()
 
@@ -97,23 +113,34 @@ async def revoke_api_key(key_id: uuid.UUID, partner: CurrentPartner):
 @router.get("/usage")
 async def get_usage(
     partner: CurrentPartner,
-    from_date: date = Query(alias="from", default=None),
-    to_date: date = Query(alias="to", default=None),
+    from_date: date | None = Query(alias="from", default=None),
+    to_date: date | None = Query(alias="to", default=None),
     tool: str | None = Query(default=None),
 ):
-    client = get_supabase_service_client()
-
+    today = datetime.now(timezone.utc).date()
     if not from_date:
-        from_date = date.today().replace(day=1)
+        from_date = today - timedelta(days=29)
     if not to_date:
-        to_date = date.today()
+        to_date = today
+    if from_date > to_date:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": "invalid_date_range", "code": "INVALID_DATE_RANGE"},
+        )
 
+    from_timestamp = datetime.combine(from_date, time.min, tzinfo=timezone.utc)
+    to_timestamp = datetime.combine(
+        to_date + timedelta(days=1),
+        time.min,
+        tzinfo=timezone.utc,
+    )
+    client = get_supabase_service_client()
     query = (
         client.table("partner_api_usage")
         .select("tool_name, called_at, latency_ms, tokens_used, status_code")
         .eq("partner_id", partner["partner_id"])
-        .gte("called_at", from_date.isoformat())
-        .lte("called_at", to_date.isoformat())
+        .gte("called_at", from_timestamp.isoformat())
+        .lt("called_at", to_timestamp.isoformat())
     )
     if tool:
         query = query.eq("tool_name", tool)

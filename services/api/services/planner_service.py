@@ -87,15 +87,18 @@ async def _generate_daily_plan(
 
     slots = await _llm_generate_slots(user_id, exam_type, daily_hours)
 
-    result = client.table("daily_study_plans").upsert({
-        "plan_id": str(plan_id),
-        "user_id": str(user_id),
-        "plan_date": plan_date.isoformat(),
-        "total_hours": daily_hours,
-        "slots": slots,
-        "is_completed": False,
-        "completion_percent": 0,
-    }).execute()
+    result = client.table("daily_study_plans").upsert(
+        {
+            "plan_id": str(plan_id),
+            "user_id": str(user_id),
+            "plan_date": plan_date.isoformat(),
+            "total_hours": daily_hours,
+            "slots": slots,
+            "is_completed": False,
+            "completion_percent": 0,
+        },
+        on_conflict="user_id,plan_date",
+    ).execute()
 
     return result.data[0] if result.data else {}
 

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 from httpx import AsyncClient, ASGITransport
 
 # Set required env vars BEFORE any app module is imported
-os.environ.setdefault("SUPABASE_URL", "http://localhost:54321")
+os.environ.setdefault("SUPABASE_URL", "http://localhost:54421")
 os.environ.setdefault("SUPABASE_ANON_KEY", "test-anon-key")
 os.environ.setdefault("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
 os.environ.setdefault("GEMINI_API_KEY", "test-gemini-key")
@@ -42,6 +42,7 @@ def make_sb_mock(**kwargs):
     chain.eq.return_value = chain
     chain.neq.return_value = chain
     chain.gte.return_value = chain
+    chain.lt.return_value = chain
     chain.lte.return_value = chain
     chain.in_.return_value = chain
     chain.not_.return_value = chain

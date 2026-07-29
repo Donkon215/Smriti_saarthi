@@ -1,14 +1,13 @@
 /**
  * Partner API client — uses the logged-in user's Supabase JWT as Bearer token.
  */
-import { createClient } from "@/lib/supabase/client";
+import { getSession } from "next-auth/react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 async function getToken(): Promise<string | null> {
-  const supabase = createClient();
-  const { data } = await supabase.auth.getSession();
-  return data.session?.access_token ?? null;
+  const session = await getSession();
+  return session?.supabaseAccessToken ?? null;
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {

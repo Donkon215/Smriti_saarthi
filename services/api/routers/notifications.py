@@ -49,12 +49,22 @@ async def get_preferences(user_id: CurrentUserID):
 @router.patch("/preferences")
 async def update_preferences(body: dict, user_id: CurrentUserID):
     client = get_supabase_service_client()
-    result = client.table("notification_preferences").upsert({"user_id": str(user_id), **body}).execute()
+    result = client.table("notification_preferences").upsert(
+        {"user_id": str(user_id), **body},
+        on_conflict="user_id",
+    ).execute()
     return {"preferences": result.data[0] if result.data else None}
 
 
 @router.post("/fcm-token")
 async def register_fcm(body: dict, user_id: CurrentUserID):
     client = get_supabase_service_client()
-    client.table("notification_preferences").upsert({"user_id": str(user_id), "fcm_token": body.get("token"), "push_enabled": True}).execute()
+    client.table("notification_preferences").upsert(
+        {
+            "user_id": str(user_id),
+            "fcm_token": body.get("token"),
+            "push_enabled": True,
+        },
+        on_conflict="user_id",
+    ).execute()
     return {"success": True}

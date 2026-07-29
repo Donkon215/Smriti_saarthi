@@ -36,11 +36,11 @@ const MCP_TOOLS = [
   { name: "get_revision_deck",     feature: "retention", desc: "Get today's FSRS-scheduled flashcards for a student." },
   { name: "submit_revision_result",feature: "retention", desc: "Submit flashcard review quality (0–5) and update FSRS state." },
   { name: "get_study_plan",        feature: "planner",   desc: "Get the student's AI-generated daily study plan." },
-  { name: "run_mcq_test",          feature: "tests",     desc: "Start a new MCQ/PYQ test session with adaptive difficulty." },
-  { name: "submit_mcq_answers",    feature: "tests",     desc: "Submit answers and get graded results with explanations." },
+  { name: "run_mcq_test",          feature: "mcq",       desc: "Start a new MCQ/PYQ test session with adaptive difficulty." },
+  { name: "submit_mcq_answers",    feature: "mcq",       desc: "Submit answers and get graded results with explanations." },
   { name: "process_video",         feature: "content",   desc: "Enqueue a YouTube video for transcript + structured notes." },
   { name: "get_video_status",      feature: "content",   desc: "Poll processing status and retrieve structured notes." },
-  { name: "get_knowledge_graph",   feature: "graph",     desc: "Get the student's concept mastery graph by subject." },
+  { name: "get_knowledge_graph",   feature: "knowledge", desc: "Get the student's concept mastery graph by subject." },
 ];
 
 export default function DocsPage() {
@@ -71,7 +71,7 @@ Content-Type: application/json
 {
   "student_id": "your-student-uuid",
   "exam_type": "JEE",
-  "features": ["tutor", "planner", "tests", "graph"]
+  "features": ["tutor", "planner", "mcq", "knowledge"]
 }
 -->
 
@@ -103,7 +103,7 @@ def get_embed_token(student_id: str, exam_type: str) -> str:
         json={
             "student_id": student_id,
             "exam_type": exam_type,           # "JEE" | "NEET" | "UPSC"
-            "features": ["tutor", "planner", "tests", "graph"],
+            "features": ["tutor", "planner", "mcq", "knowledge"],
             "ttl_minutes": 60,                # optional, default 60
         },
     )
@@ -205,7 +205,7 @@ def verify_signature(raw_body: bytes, header: str, secret: str) -> bool:
               <CardTitle className="text-base">Allowed plan features</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-2">
-              {(settings?.allowed_features ?? ["tutor","planner","tests","graph","knowledge","content"]).map((f) => (
+              {(settings?.allowed_features ?? ["tutor","retention","planner","mcq","knowledge","content"]).map((f) => (
                 <Badge key={f} variant="secondary" className="capitalize">{f}</Badge>
               ))}
             </CardContent>

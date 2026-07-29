@@ -223,10 +223,10 @@ async def search_knowledge(
     """Test the PageIndex retrieval pipeline directly."""
     from ..config import get_settings
     settings = get_settings()
-    if not settings.gemini_api_key:
+    if not settings.openrouter_api_key:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"error": "gemini_key_not_configured"},
+            detail={"error": "openrouter_key_not_configured"},
         )
 
     results = await knowledge_service.search_knowledge(

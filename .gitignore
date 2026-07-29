@@ -4,6 +4,8 @@ cookies.txt
 .env.local
 .env.*.local
 !.env.example
+!apps/web/.env.local.example
+!apps/partner/.env.local.example
 
 # ─── Python ──────────────────────────────────────────────────────────────────
 __pycache__/
@@ -37,6 +39,8 @@ pnpm-debug.log*
 
 # ─── Logs ────────────────────────────────────────────────────────────────────
 logs/
+.runtime/
+celerybeat-schedule*
 *.log
 
 # ─── OS ──────────────────────────────────────────────────────────────────────

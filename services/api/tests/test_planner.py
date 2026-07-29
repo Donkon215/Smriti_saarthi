@@ -214,3 +214,21 @@ async def test_llm_slots_fall_back_without_openrouter_key():
 
     assert len(slots) == 3
     assert sum(slot["duration_minutes"] for slot in slots) == 360
+
+
+@pytest.mark.asyncio
+async def test_daily_plan_upsert_uses_user_date_conflict():
+    from services.api.services import planner_service
+
+    sb, chain, _ = make_sb_mock(data=[{"id": str(TEST_PLAN_ID)}])
+    with patch.object(planner_service, "get_supabase_service_client", return_value=sb), \
+         patch.object(planner_service, "_llm_generate_slots", new=AsyncMock(return_value=[])):
+        await planner_service._generate_daily_plan(
+            user_id=TEST_USER_ID,
+            plan_id=TEST_PLAN_ID,
+            plan_date=date.today(),
+            daily_hours=3,
+            exam_type="JEE",
+        )
+
+    assert chain.upsert.call_args.kwargs == {"on_conflict": "user_id,plan_date"}

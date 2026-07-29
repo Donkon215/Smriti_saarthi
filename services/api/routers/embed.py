@@ -33,6 +33,7 @@ from typing import Annotated
 from pydantic import BaseModel
 
 from ..dependencies_partner import CurrentPartner
+from ..partner_features import PARTNER_FEATURES
 from ..utils.supabase_client import get_supabase_service_client
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,7 @@ router = APIRouter()
 
 EMBED_TOKEN_TTL_MINUTES = 60
 
-VALID_FEATURES = {"tutor", "retention", "planner", "mcq", "content", "knowledge"}
+VALID_FEATURES = PARTNER_FEATURES
 
 
 def _make_embed_token() -> tuple[str, str]:
@@ -231,7 +232,7 @@ async def onboard_partner(
         "monthly_call_limit": 50000,
         "calls_used_this_month": 0,
         "is_active": True,
-        "allowed_features": ["tutor", "planner", "tests", "graph", "knowledge", "content"],
+        "allowed_features": sorted(PARTNER_FEATURES),
         "allowed_origins": [],
     }).execute()
 

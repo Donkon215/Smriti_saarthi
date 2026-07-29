@@ -5,15 +5,20 @@ Auth: Bearer <partner_api_key>  (validated via dependencies_partner)
 Protocol: JSON-RPC 2.0 over HTTP + SSE
 Usage is metered per tool call via partner_api_usage table.
 """
+import hashlib
 import uuid
 import time
 import logging
+from contextvars import ContextVar
 from datetime import date, datetime, timedelta
-from fastapi import APIRouter, Request, HTTPException, status
+from fastapi import Request, HTTPException, status
+from fastapi.security.utils import get_authorization_scheme_param
+from starlette.middleware import Middleware
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from fastmcp import FastMCP
 
-from ..dependencies_partner import _hash_key
+from ..dependencies_partner import validate_partner_token
 from ..utils.supabase_client import get_supabase_service_client
 from ..utils.usage_meter import record_usage
 from ..services.tutor_service import answer_doubt
@@ -28,42 +33,38 @@ mcp = FastMCP("VidyAI MCP")
 
 # ── Auth helper ────────────────────────────────────────────────────────────────
 
-def _auth_partner(raw_key: str) -> dict:
-    """Validate raw API key and return partner context. Raises on failure."""
-    client = get_supabase_service_client()
-    key_hash = _hash_key(raw_key)
+_mcp_partner_context: ContextVar[dict | None] = ContextVar(
+    "mcp_partner_context", default=None
+)
 
-    key_row = (
-        client.table("partner_api_keys")
-        .select("id, partner_id, is_active, expires_at")
-        .eq("key_hash", key_hash)
-        .maybe_single()
-        .execute()
-    )
-    if key_row is None or not key_row.data or not key_row.data["is_active"]:
-        raise PermissionError("Invalid or inactive API key")
 
-    if key_row.data.get("expires_at"):
-        if datetime.fromisoformat(key_row.data["expires_at"]) < datetime.utcnow():
-            raise PermissionError("API key expired")
+def _auth_partner(raw_key: str | None = None) -> dict:
+    """Return the partner validated by the MCP HTTP transport."""
+    partner = _mcp_partner_context.get()
+    if partner is not None:
+        return partner
+    if raw_key:
+        try:
+            return validate_partner_token(raw_key)
+        except HTTPException as exc:
+            detail = exc.detail if isinstance(exc.detail, str) else exc.detail.get("error")
+            raise PermissionError(detail or "Invalid partner token") from exc
+    raise PermissionError("MCP calls require an Authorization bearer token")
 
-    partner = (
-        client.table("partner_organizations")
-        .select("id, name, tier, is_active, monthly_call_limit, calls_used_this_month, allowed_features")
-        .eq("id", key_row.data["partner_id"])
-        .single()
-        .execute()
-    )
-    if not partner.data or not partner.data["is_active"]:
-        raise PermissionError("Partner suspended")
-    if partner.data["calls_used_this_month"] >= partner.data["monthly_call_limit"]:
-        raise PermissionError("Monthly call limit exceeded")
 
-    return {
-        "partner_id": partner.data["id"],
-        "key_id": key_row.data["id"],
-        "allowed_features": partner.data["allowed_features"],
-    }
+def _require_feature(partner: dict, feature: str) -> None:
+    allowed = set(partner.get("allowed_features") or [])
+    scopes = set(partner.get("scopes") or allowed)
+    if feature not in allowed or feature not in scopes:
+        raise PermissionError(f"Partner token does not permit feature: {feature}")
+
+
+def _require_student_scope(partner: dict, student_id: str) -> None:
+    if (
+        partner.get("token_type") == "embed"
+        and partner.get("student_id") != student_id
+    ):
+        raise PermissionError("Embed token does not permit this student")
 
 
 def _resolve_student(partner_id: str, external_student_id: str) -> uuid.UUID | None:
@@ -82,13 +83,63 @@ def _resolve_student(partner_id: str, external_student_id: str) -> uuid.UUID | N
     return None
 
 
-def _ensure_mapping(partner_id: str, external_student_id: str, exam_type: str | None = None):
+def _ensure_mapping(
+    partner_id: str,
+    external_student_id: str,
+    exam_type: str | None = None,
+) -> uuid.UUID:
     client = get_supabase_service_client()
-    client.table("partner_student_mappings").upsert({
-        "partner_id": partner_id,
-        "external_student_id": external_student_id,
-        "exam_type": exam_type,
-    }).execute()
+    existing = (
+        client.table("partner_student_mappings")
+        .select("vidyai_user_id")
+        .eq("partner_id", partner_id)
+        .eq("external_student_id", external_student_id)
+        .maybe_single()
+        .execute()
+    )
+    if existing is not None and existing.data and existing.data.get("vidyai_user_id"):
+        return uuid.UUID(existing.data["vidyai_user_id"])
+
+    normalized_exam = exam_type if exam_type in {"JEE", "NEET", "UPSC"} else "JEE"
+    digest = hashlib.sha256(
+        f"{partner_id}:{external_student_id}".encode()
+    ).hexdigest()[:24]
+    shadow_email = f"partner-{digest}@local.vidyai.invalid"
+
+    try:
+        created = client.auth.admin.create_user(
+            {
+                "email": shadow_email,
+                "email_confirm": True,
+                "user_metadata": {
+                    "full_name": f"Partner student {external_student_id}",
+                    "exam_target": normalized_exam,
+                },
+            }
+        )
+        user_id = uuid.UUID(created.user.id)
+    except Exception:
+        user_id = next(
+            (
+                uuid.UUID(user.id)
+                for user in client.auth.admin.list_users(page=1, per_page=1000)
+                if user.email == shadow_email
+            ),
+            None,
+        )
+        if user_id is None:
+            raise
+
+    client.table("partner_student_mappings").upsert(
+        {
+            "partner_id": partner_id,
+            "external_student_id": external_student_id,
+            "vidyai_user_id": str(user_id),
+            "exam_type": normalized_exam,
+        },
+        on_conflict="partner_id,external_student_id",
+    ).execute()
+    return user_id
 
 
 # ── MCP TOOLS ─────────────────────────────────────────────────────────────────
@@ -100,11 +151,12 @@ async def solve_doubt(
     subject: str | None = None,
     language: str = "en",
     session_context: str | None = None,
-    _api_key: str = "",
 ) -> dict:
     """Answers a student's doubt using NCERT-grounded RAG (Claude 3.5 Sonnet)."""
     start = time.time()
-    partner = _auth_partner(_api_key)
+    partner = _auth_partner()
+    _require_feature(partner, "tutor")
+    _require_student_scope(partner, student_id)
     _ensure_mapping(partner["partner_id"], student_id)
     vidyai_user_id = _resolve_student(partner["partner_id"], student_id)
 
@@ -151,11 +203,12 @@ async def get_revision_deck(
     exam_type: str,
     limit: int = 20,
     subject_filter: str | None = None,
-    _api_key: str = "",
 ) -> dict:
     """Returns today's due revision cards for a student."""
     start = time.time()
-    partner = _auth_partner(_api_key)
+    partner = _auth_partner()
+    _require_feature(partner, "retention")
+    _require_student_scope(partner, student_id)
     _ensure_mapping(partner["partner_id"], student_id, exam_type)
     vidyai_user_id = _resolve_student(partner["partner_id"], student_id)
 
@@ -195,11 +248,12 @@ async def submit_revision_result(
     concept_id: str,
     quality_score: int,
     response_time_ms: int,
-    _api_key: str = "",
 ) -> dict:
     """Records revision outcome and updates FSRS parameters."""
     start = time.time()
-    partner = _auth_partner(_api_key)
+    partner = _auth_partner()
+    _require_feature(partner, "retention")
+    _require_student_scope(partner, student_id)
     vidyai_user_id = _resolve_student(partner["partner_id"], student_id)
     if not vidyai_user_id:
         raise ValueError(f"Student {student_id} not found")
@@ -235,11 +289,12 @@ async def get_study_plan(
     exam_type: str,
     exam_date: str,
     plan_date: str | None = None,
-    _api_key: str = "",
 ) -> dict:
     """Returns the student's study plan for a given date, generating one if needed."""
     start = time.time()
-    partner = _auth_partner(_api_key)
+    partner = _auth_partner()
+    _require_feature(partner, "planner")
+    _require_student_scope(partner, student_id)
     _ensure_mapping(partner["partner_id"], student_id, exam_type)
     vidyai_user_id = _resolve_student(partner["partner_id"], student_id)
 
@@ -288,11 +343,12 @@ async def run_mcq_test(
     chapter_id: str | None = None,
     count: int = 10,
     mode: str = "practice",
-    _api_key: str = "",
 ) -> dict:
     """Fetches a set of MCQ/PYQ questions for a test session."""
     start = time.time()
-    partner = _auth_partner(_api_key)
+    partner = _auth_partner()
+    _require_feature(partner, "mcq")
+    _require_student_scope(partner, student_id)
     _ensure_mapping(partner["partner_id"], student_id, exam_type)
     vidyai_user_id = _resolve_student(partner["partner_id"], student_id)
 
@@ -351,11 +407,12 @@ async def submit_mcq_answers(
     student_id: str,
     session_id: str,
     answers: list[dict],
-    _api_key: str = "",
 ) -> dict:
     """Grades an MCQ session and updates the student's knowledge graph."""
     start = time.time()
-    partner = _auth_partner(_api_key)
+    partner = _auth_partner()
+    _require_feature(partner, "mcq")
+    _require_student_scope(partner, student_id)
     vidyai_user_id = _resolve_student(partner["partner_id"], student_id)
 
     client = get_supabase_service_client()
@@ -388,12 +445,13 @@ async def process_video(
     student_id: str,
     youtube_url: str,
     output_language: str = "en",
-    _api_key: str = "",
 ) -> dict:
     """Enqueues a YouTube video for note extraction."""
     import re
     start = time.time()
-    partner = _auth_partner(_api_key)
+    partner = _auth_partner()
+    _require_feature(partner, "content")
+    _require_student_scope(partner, student_id)
     _ensure_mapping(partner["partner_id"], student_id)
     vidyai_user_id = _resolve_student(partner["partner_id"], student_id)
 
@@ -424,9 +482,10 @@ async def process_video(
 
 
 @mcp.tool()
-async def get_video_status(job_id: str, _api_key: str = "") -> dict:
+async def get_video_status(job_id: str) -> dict:
     """Polls the status of a video processing job."""
-    partner = _auth_partner(_api_key)
+    partner = _auth_partner()
+    _require_feature(partner, "content")
     client = get_supabase_service_client()
 
     result = client.table("processed_videos").select("processing_status, structured_notes, summary, error_message").eq("job_id", job_id).maybe_single().execute()
@@ -450,6 +509,8 @@ async def get_video_status(job_id: str, _api_key: str = "") -> dict:
 
 @mcp.resource("vidyai://syllabus/{exam_type}")
 async def resource_syllabus(exam_type: str) -> dict:
+    partner = _auth_partner()
+    _require_feature(partner, "knowledge")
     """Full subject → chapter → concept tree for JEE, NEET, or UPSC."""
     client = get_supabase_service_client()
     subjects = client.table("subjects").select("*").contains("exam_types", [exam_type]).order("display_order").execute()
@@ -466,11 +527,15 @@ async def resource_syllabus(exam_type: str) -> dict:
 
 @mcp.resource("vidyai://student/{student_id}/profile")
 async def resource_student_profile(student_id: str) -> dict:
+    partner = _auth_partner()
+    _require_feature(partner, "knowledge")
+    _require_student_scope(partner, student_id)
     """Student's mastery summary, streak, and exam date (by partner external ID)."""
     client = get_supabase_service_client()
     mapping = (
         client.table("partner_student_mappings")
         .select("vidyai_user_id, exam_type")
+        .eq("partner_id", partner["partner_id"])
         .eq("external_student_id", student_id)
         .maybe_single()
         .execute()
@@ -495,11 +560,15 @@ async def resource_student_profile(student_id: str) -> dict:
 
 @mcp.resource("vidyai://student/{student_id}/knowledge-graph")
 async def resource_knowledge_graph(student_id: str) -> dict:
+    partner = _auth_partner()
+    _require_feature(partner, "knowledge")
+    _require_student_scope(partner, student_id)
     """Full learner_concept_states for a student mapped via partner external ID."""
     client = get_supabase_service_client()
     mapping = (
         client.table("partner_student_mappings")
         .select("vidyai_user_id")
+        .eq("partner_id", partner["partner_id"])
         .eq("external_student_id", student_id)
         .maybe_single()
         .execute()
@@ -565,10 +634,30 @@ Generate a short, genuine motivational message (3-4 sentences) that:
 
 # ── Mount as FastAPI router ────────────────────────────────────────────────────
 
-router = APIRouter()
+class MCPPartnerAuthMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        """Validate the HTTP bearer token before FastMCP dispatches a tool."""
+        scheme, raw_token = get_authorization_scheme_param(
+            request.headers.get("Authorization")
+        )
+        if scheme.lower() != "bearer" or not raw_token:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail={"error": "missing_token", "code": "AUTH_REQUIRED"},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
 
-@router.api_route("/mcp", methods=["GET", "POST"])
-async def mcp_endpoint(request: Request):
-    """MCP HTTP+SSE endpoint. Auth via Bearer <partner_api_key> in headers."""
-    # FastMCP handles the JSON-RPC dispatch internally
-    return await mcp.handle_request(request)
+        partner = validate_partner_token(raw_token)
+        context_token = _mcp_partner_context.set(partner)
+        try:
+            return await call_next(request)
+        finally:
+            _mcp_partner_context.reset(context_token)
+
+
+mcp_app = mcp.http_app(
+    path="/",
+    middleware=[Middleware(MCPPartnerAuthMiddleware)],
+    json_response=True,
+    stateless_http=True,
+)

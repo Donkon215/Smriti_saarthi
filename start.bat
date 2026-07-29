@@ -1,80 +1,76 @@
 @echo off
 setlocal EnableDelayedExpansion
 
-set ROOT=%~dp0
-set ROOT=%ROOT:~0,-1%
+set "ROOT=%~dp0"
+if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
+set "PYTHON=%ROOT%\services\api\venv\Scripts\python.exe"
 
-:: ── Colors via ANSI (requires Windows 10+) ──────────────────────────────────
-for /f %%a in ('echo prompt $E ^| cmd') do set ESC=%%a
-set CYAN=%ESC%[36m
-set GREEN=%ESC%[32m
-set YELLOW=%ESC%[33m
-set RED=%ESC%[31m
-set NC=%ESC%[0m
+echo [start] Checking VidyAI prerequisites...
 
-echo %CYAN%[start]%NC% VidyAI Dev — starting services...
-
-:: ── Kill leftover processes ──────────────────────────────────────────────────
-echo %CYAN%[start]%NC% Stopping any running services...
-taskkill /F /FI "WINDOWTITLE eq VidyAI-Backend" >nul 2>&1
-taskkill /F /FI "WINDOWTITLE eq VidyAI-Frontend" >nul 2>&1
-
-:: ── Verify .env ─────────────────────────────────────────────────────────────
+where docker >nul 2>&1 || (echo [error] Docker CLI is not installed. & exit /b 1)
+where npm.cmd >nul 2>&1 || (echo [error] Node.js/npm is not installed. & exit /b 1)
+if not exist "%PYTHON%" (
+    echo [error] Missing API environment: services\api\venv
+    echo         Run the provisioning commands in docs\local-development.md.
+    exit /b 1
+)
 if not exist "%ROOT%\.env" (
-    echo %RED%[error]%NC% .env not found at %ROOT%\.env
+    echo [error] Missing .env. Copy .env.example and add local Supabase keys.
     exit /b 1
 )
 if not exist "%ROOT%\apps\web\.env.local" (
-    echo %YELLOW%[ warn]%NC% apps\web\.env.local not found — frontend may not connect to Supabase
+    echo [error] Missing apps\web\.env.local.
+    exit /b 1
+)
+if not exist "%ROOT%\apps\partner\.env.local" (
+    echo [error] Missing apps\partner\.env.local.
+    exit /b 1
+)
+if not exist "%ROOT%\apps\web\node_modules" (
+    echo [error] Student dependencies are missing. Run npm.cmd ci in apps\web.
+    exit /b 1
+)
+if not exist "%ROOT%\apps\partner\node_modules" (
+    echo [error] Partner dependencies are missing. Run npm.cmd ci in apps\partner.
+    exit /b 1
 )
 
-:: ── Log directory ────────────────────────────────────────────────────────────
-if not exist "%ROOT%\logs" mkdir "%ROOT%\logs"
+docker info >nul 2>&1 || (
+    echo [error] Docker Desktop is not running.
+    exit /b 1
+)
 
-:: ── Start Backend (FastAPI) ──────────────────────────────────────────────────
-echo %CYAN%[start]%NC% Starting backend on :8000 ...
-start "VidyAI-Backend" /min cmd /c ^
-    "cd /d "%ROOT%" && for /f "tokens=*" %%i in (.env) do set "%%i" 2>nul & services\api\venv\Scripts\uvicorn services.api.main:app --host 0.0.0.0 --port 8000 --reload >> logs\backend.log 2>&1"
+echo [start] Starting local Supabase...
+pushd "%ROOT%"
+call npx.cmd --yes supabase start
+if errorlevel 1 (popd & echo [error] Supabase failed to start. & exit /b 1)
 
-:: ── Start Frontend (Next.js) ─────────────────────────────────────────────────
-echo %CYAN%[start]%NC% Starting frontend on :3000 ...
-start "VidyAI-Frontend" /min cmd /c ^
-    "cd /d "%ROOT%\apps\web" && node_modules\.bin\next dev --port 3000 >> "%ROOT%\logs\frontend.log" 2>&1"
+echo [start] Starting Redis and RabbitMQ...
+docker compose -f infra\docker-compose.yml up -d
+if errorlevel 1 (popd & echo [error] Docker infrastructure failed to start. & exit /b 1)
+popd
 
-:: ── Wait for services ────────────────────────────────────────────────────────
-echo %CYAN%[start]%NC% Waiting for services to come up...
-set BACKEND_UP=false
-set FRONTEND_UP=false
+echo [start] Launching API, portals, worker, and scheduler...
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%\scripts\manage-local-processes.ps1" start
+if errorlevel 1 (echo [error] Application processes failed to launch. & exit /b 1)
 
-for /L %%i in (1,1,30) do (
-    timeout /t 1 /nobreak >nul
-    curl -sf http://localhost:8000/health >nul 2>&1 && set BACKEND_UP=true
-    curl -sf http://localhost:3000 >nul 2>&1        && set FRONTEND_UP=true
-    if "!BACKEND_UP!"=="true" if "!FRONTEND_UP!"=="true" goto :ready
+echo [start] Waiting for HTTP services...
+set "API_UP="
+set "WEB_UP="
+set "PARTNER_UP="
+for /L %%I in (1,1,45) do (
+    curl.exe -fsS http://localhost:8000/health >nul 2>&1 && set "API_UP=1"
+    curl.exe -fsS http://localhost:3000 >nul 2>&1 && set "WEB_UP=1"
+    curl.exe -fsS http://localhost:3001 >nul 2>&1 && set "PARTNER_UP=1"
+    if defined API_UP if defined WEB_UP if defined PARTNER_UP goto ready
+    ping.exe -n 2 127.0.0.1 >nul
 )
 
 :ready
 echo.
-if "!BACKEND_UP!"=="true" (
-    echo %GREEN%[  ok ]%NC% Backend  ^-^> http://localhost:8000
-) else (
-    echo %RED%[error]%NC% Backend  failed to start (check logs\backend.log^)
-)
-if "!FRONTEND_UP!"=="true" (
-    echo %GREEN%[  ok ]%NC% Frontend ^-^> http://localhost:3000
-) else (
-    echo %RED%[error]%NC% Frontend failed to start (check logs\frontend.log^)
-)
-echo.
-echo %CYAN%[start]%NC% Tailing logs... (close this window to stop all services)
-echo.
-
-:: ── Tail both logs ───────────────────────────────────────────────────────────
-powershell -Command "Get-Content '%ROOT%\logs\backend.log','%ROOT%\logs\frontend.log' -Wait -Tail 20"
-
-:: ── Cleanup on exit ──────────────────────────────────────────────────────────
-echo.
-echo %CYAN%[start]%NC% Shutting down...
-taskkill /F /FI "WINDOWTITLE eq VidyAI-Backend" >nul 2>&1
-taskkill /F /FI "WINDOWTITLE eq VidyAI-Frontend" >nul 2>&1
-echo %GREEN%[  ok ]%NC% All services stopped.
+if defined API_UP (echo [ ok ] API             http://localhost:8000/docs) else echo [fail] API :8000
+if defined WEB_UP (echo [ ok ] Student portal  http://localhost:3000) else echo [fail] Student :3000
+if defined PARTNER_UP (echo [ ok ] Partner portal  http://localhost:3001) else echo [fail] Partner :3001
+echo [info] Supabase Studio http://localhost:54423
+echo [info] RabbitMQ UI     http://localhost:15672  ^(vidyai / vidyai_dev^)
+echo [info] Use stop.bat to stop the complete local stack.

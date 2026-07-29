@@ -27,7 +27,7 @@ def _hash_key(raw_key: str) -> str:
     return hashlib.sha256(raw_key.encode()).hexdigest()
 
 
-async def _validate_embed_token(token: str, client) -> dict:
+def _validate_embed_token(token: str, client) -> dict:
     """Validate a short-lived embed token (et_*) and return partner context."""
     token_hash = _hash_key(token)
     session = (
@@ -85,7 +85,7 @@ async def _validate_embed_token(token: str, client) -> dict:
     }
 
 
-async def get_partner_from_jwt(token: str, client) -> dict:
+def get_partner_from_jwt(token: str, client) -> dict:
     """
     Validate a Supabase user JWT and return partner context by looking up
     the user in the partner_users table.  Used by the Partner Portal UI.
@@ -164,24 +164,10 @@ async def get_partner(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    client = get_supabase_service_client()
-    raw_token = credentials.credentials
-
-    # embed token (browser SDK)
-    if raw_token.startswith("et_"):
-        result = await _validate_embed_token(raw_token, client)
-        result["token_type"] = "embed"
-        return result
-
-    # permanent API key (server-to-server)
-    if raw_token.startswith("vida_live_"):
-        return await _validate_api_key(raw_token, client)
-
-    # Supabase JWT (partner portal UI login)
-    return await get_partner_from_jwt(raw_token, client)
+    return validate_partner_token(credentials.credentials)
 
 
-async def _validate_api_key(raw_token: str, client) -> dict:
+def _validate_api_key(raw_token: str, client) -> dict:
     """Validate a vida_live_* API key and return partner context."""
     key_hash = _hash_key(raw_token)
 
@@ -236,6 +222,21 @@ async def _validate_api_key(raw_token: str, client) -> dict:
         "student_id": None,
         "token_type": "api_key",
     }
+
+
+def validate_partner_token(raw_token: str, client=None) -> dict:
+    """
+    Validate any supported partner credential.
+
+    The HTTP dependency and MCP transport both use this function so token
+    semantics cannot drift between partner APIs and tool calls.
+    """
+    service_client = client or get_supabase_service_client()
+    if raw_token.startswith("et_"):
+        return _validate_embed_token(raw_token, service_client)
+    if raw_token.startswith("vida_live_"):
+        return _validate_api_key(raw_token, service_client)
+    return get_partner_from_jwt(raw_token, service_client)
 
 
 CurrentPartner = Annotated[dict, Depends(get_partner)]

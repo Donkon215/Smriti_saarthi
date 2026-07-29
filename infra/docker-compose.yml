@@ -1,7 +1,5 @@
-# VidyAI local dev stack
-# Supabase (Postgres + Auth + Storage + Realtime) is managed separately via Supabase CLI
-# Run: supabase start    → starts Postgres on port 54322
-# Run: docker compose up → starts auxiliary services below
+# VidyAI local auxiliary services
+# Supabase is managed separately by the CLI and uses Postgres port 54422.
 
 services:
   redis:
@@ -22,8 +20,8 @@ services:
     image: rabbitmq:3.13-management-alpine
     container_name: vidyai-rabbitmq
     ports:
-      - "5672:5672"   # AMQP
-      - "15672:15672" # Management UI → http://localhost:15672 (guest/guest)
+      - "5672:5672"
+      - "15672:15672"
     environment:
       RABBITMQ_DEFAULT_USER: vidyai
       RABBITMQ_DEFAULT_PASS: vidyai_dev

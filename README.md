@@ -296,35 +296,31 @@ VIDYAI/
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 20 or newer
 - Python 3.12
-- Docker & Docker Compose (for local Supabase + Redis)
+- Docker Desktop with the Docker engine running
 
 ### Local Setup
 
-```bash
-# 1. Clone and install
-git clone https://github.com/your-org/vidyai.git
-cd vidyai
-cp .env.example .env   # Fill in required values
+```powershell
+py -3.12 -m venv services\api\venv
+services\api\venv\Scripts\python -m pip install -r services\api\requirements-dev.txt
+Push-Location apps\web; npm.cmd ci; Pop-Location
+Push-Location apps\partner; npm.cmd ci; Pop-Location
+Push-Location packages\embed-sdk; npm.cmd ci; Pop-Location
 
-# 2. Start infrastructure
-docker-compose -f infra/docker-compose.yml up -d
+Copy-Item .env.example .env
+Copy-Item apps\web\.env.local.example apps\web\.env.local
+Copy-Item apps\partner\.env.local.example apps\partner\.env.local
 
-# 3. Frontend
-cd apps/web
-npm install
-npm run dev            # http://localhost:3000
-
-# 4. Backend
-cd services/api
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
-
-# 5. Run migrations
-cd supabase
-supabase db push
+.\reset-db.bat  # explicit destructive initialization
+.\start.bat
 ```
+
+The launcher starts Supabase, Redis, RabbitMQ, FastAPI, both Next.js portals,
+Celery worker, and Celery Beat. See
+[`docs/local-development.md`](docs/local-development.md) for environment setup,
+health checks, automated commands, and the full feature-validation checklist.
 
 ---
 
@@ -332,32 +328,21 @@ supabase db push
 
 ```env
 # Supabase
-NEXT_PUBLIC_SUPABASE_URL=
-NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_URL=http://localhost:54421
+SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 
 # LLM
-ANTHROPIC_API_KEY=
-OPENAI_API_KEY=
-
-# Voice
-SARVAM_API_KEY=
-
-# Auth
-NEXTAUTH_SECRET=
-NEXTAUTH_URL=
-
-# Billing
-RAZORPAY_KEY_ID=
-RAZORPAY_KEY_SECRET=
-STRIPE_SECRET_KEY=
+OPENROUTER_API_KEY=
+GEMINI_API_KEY=
 
 # Cache
-REDIS_URL=
-
-# Observability
-SENTRY_DSN=
+REDIS_URL=redis://localhost:6379/0
+RABBITMQ_URL=amqp://vidyai:vidyai_dev@localhost:5672/vidyai
 ```
+
+Each frontend also requires its own `.env.local` with public Supabase values,
+`NEXT_PUBLIC_API_URL`, and a distinct `AUTH_SECRET`.
 
 ---
 
@@ -367,15 +352,15 @@ Base URL: `https://api.vidyai.in`
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/v1/tutor/solve` | Submit a doubt question |
-| GET | `/api/v1/retention/deck` | Get today's revision cards |
+| POST | `/api/v1/tutor/ask` | Submit a doubt question |
+| GET | `/api/v1/retention/deck/today` | Get today's revision cards |
 | POST | `/api/v1/retention/review` | Submit card review rating |
 | GET | `/api/v1/planner/today` | Get today's study plan |
 | GET | `/api/v1/mcq/questions` | Fetch MCQ/PYQ questions |
 | POST | `/api/v1/mcq/submit` | Submit test answers |
 | POST | `/api/v1/content/process` | Enqueue video for processing |
 | GET | `/api/v1/content/status/{job_id}` | Poll video processing status |
-| POST | `/mcp` | MCP JSON-RPC 2.0 endpoint (partner) |
+| POST | `/mcp/` | MCP JSON-RPC 2.0 endpoint (partner) |
 | GET | `/api/v1/partner/usage` | Partner usage analytics |
 
 ---

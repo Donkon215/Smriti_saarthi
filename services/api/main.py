@@ -21,7 +21,8 @@ async def lifespan(app: FastAPI):
     if settings.sentry_dsn:
         sentry_sdk.init(dsn=settings.sentry_dsn, environment=settings.environment)
     logger.info("VidyAI API starting", extra={"environment": settings.environment})
-    yield
+    async with mcp_router.mcp_app.lifespan(mcp_router.mcp_app):
+        yield
     logger.info("VidyAI API shutting down")
 
 
@@ -54,7 +55,7 @@ def create_app() -> FastAPI:
     app.include_router(knowledge.router, prefix="/api/v1/knowledge", tags=["knowledge"])
     app.include_router(pdf_tests.router, prefix="/api/v1/tests", tags=["tests"])
     app.include_router(embed.router, prefix="/api/v1/embed", tags=["embed"])
-    app.include_router(mcp_router.router, tags=["mcp"])
+    app.mount("/mcp", mcp_router.mcp_app, name="mcp")
 
     @app.exception_handler(Exception)
     async def global_exception_handler(request: Request, exc: Exception):

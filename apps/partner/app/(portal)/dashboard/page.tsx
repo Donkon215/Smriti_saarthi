@@ -1,34 +1,42 @@
 "use client";
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { partnerApi } from "@/lib/api/partner-client";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
 } from "recharts";
-import { Activity, Users, Zap, TrendingUp } from "lucide-react";
+import { Activity, AlertCircle, BookOpen, KeyRound, RefreshCw, TrendingUp, Users, Zap } from "lucide-react";
 
 export default function PartnerDashboard() {
-  const { data: usage, isLoading: usageLoading } = useQuery({
+  const usageQuery = useQuery({
     queryKey: ["partner-usage"],
     queryFn: () => partnerApi.usage(),
   });
 
-  const { data: students, isLoading: studentsLoading } = useQuery({
+  const studentsQuery = useQuery({
     queryKey: ["partner-students", 1],
     queryFn: () => partnerApi.students(1, 0),
   });
 
-  const { data: keys } = useQuery({
+  const keysQuery = useQuery({
     queryKey: ["partner-keys"],
     queryFn: () => partnerApi.keys.list(),
   });
 
-  const isLoading = usageLoading || studentsLoading;
+  const isLoading = usageQuery.isLoading || studentsQuery.isLoading || keysQuery.isLoading;
+  const hasError = usageQuery.isError || studentsQuery.isError || keysQuery.isError;
+  const usage = usageQuery.data;
+  const students = studentsQuery.data;
+  const keys = keysQuery.data;
 
-  const topTool = usage?.by_tool?.sort((a, b) => b.count - a.count)[0];
-  const todayCalls = usage?.by_day?.at(-1)?.count ?? 0;
+  const topTool = [...(usage?.by_tool ?? [])].sort((a, b) => b.count - a.count)[0];
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  const todayCalls = usage?.by_day?.find(({ date }) => date === todayUtc)?.count ?? 0;
+  const activeKeyCount = keys?.keys?.filter((key) => key.is_active).length ?? 0;
 
   if (isLoading) {
     return (
@@ -38,6 +46,36 @@ export default function PartnerDashboard() {
           {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)}
         </div>
         <Skeleton className="h-64" />
+      </div>
+    );
+  }
+
+  if (hasError) {
+    return (
+      <div className="p-4 sm:p-6 lg:p-8 space-y-6">
+        <h1 className="text-2xl font-bold">Dashboard</h1>
+        <Card className="border-destructive/40">
+          <CardContent className="flex flex-col items-center justify-center gap-4 py-16 text-center">
+            <AlertCircle className="h-8 w-8 text-destructive" />
+            <div className="space-y-1">
+              <p className="font-medium">Unable to load dashboard metrics</p>
+              <p className="text-sm text-muted-foreground">
+                Check the API service and your session, then try again.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => void Promise.all([
+                usageQuery.refetch(),
+                studentsQuery.refetch(),
+                keysQuery.refetch(),
+              ])}
+            >
+              <RefreshCw className="h-4 w-4" />
+              Retry
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -73,8 +111,44 @@ export default function PartnerDashboard() {
     <div className="p-4 sm:p-6 lg:p-8 space-y-6">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Dashboard</h1>
-        <Badge variant="secondary">{keys?.keys?.filter(k => k.is_active).length ?? 0} active keys</Badge>
+        <Badge variant="secondary">{activeKeyCount} active keys</Badge>
       </div>
+
+      {activeKeyCount === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-start justify-between gap-4 py-6 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <KeyRound className="mt-0.5 h-5 w-5 text-primary" />
+              <div>
+                <p className="font-medium">Create your first API key</p>
+                <p className="text-sm text-muted-foreground">
+                  Analytics begin after your first authenticated MCP tool call.
+                </p>
+              </div>
+            </div>
+            <Button asChild>
+              <Link href="/keys">Create API Key</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : usage?.total_calls === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-start justify-between gap-4 py-6 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <BookOpen className="mt-0.5 h-5 w-5 text-primary" />
+              <div>
+                <p className="font-medium">Make your first API call</p>
+                <p className="text-sm text-muted-foreground">
+                  Follow the integration guide to start recording usage and students.
+                </p>
+              </div>
+            </div>
+            <Button asChild variant="outline">
+              <Link href="/docs">Open Docs</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -135,8 +209,8 @@ export default function PartnerDashboard() {
             <CardTitle className="text-base">Calls by Feature</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            {usage?.by_tool?.sort((a, b) => b.count - a.count).map(({ tool, count }) => {
-              const pct = Math.round((count / (usage.total_calls || 1)) * 100);
+            {[...(usage?.by_tool ?? [])].sort((a, b) => b.count - a.count).map(({ tool, count }) => {
+              const pct = Math.round((count / (usage?.total_calls || 1)) * 100);
               return (
                 <div key={tool} className="space-y-1">
                   <div className="flex justify-between text-sm">

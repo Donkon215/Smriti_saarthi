@@ -6,7 +6,7 @@ logger = logging.getLogger(__name__)
 
 def record_usage(
     partner_id: str,
-    api_key_id: str,
+    api_key_id: str | None,
     tool_name: str,
     latency_ms: int,
     tokens_used: int,
@@ -35,9 +35,10 @@ def record_usage(
         logger.warning("Failed to increment partner call counter", extra={"partner_id": partner_id, "error": str(e)})
 
     # Update key last_used_at and total_calls
-    try:
-        client.table("partner_api_keys").update({
-            "last_used_at": datetime.utcnow().isoformat(),
-        }).eq("id", api_key_id).execute()
-    except Exception:
-        pass
+    if api_key_id:
+        try:
+            client.table("partner_api_keys").update({
+                "last_used_at": datetime.utcnow().isoformat(),
+            }).eq("id", api_key_id).execute()
+        except Exception:
+            pass

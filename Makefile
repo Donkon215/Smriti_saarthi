@@ -7,8 +7,8 @@ dev:
 	@echo "Starting auxiliary services (Redis, RabbitMQ)..."
 	docker compose -f infra/docker-compose.yml up -d
 	@echo "\n✓ Dev stack ready"
-	@echo "  Supabase Studio : http://localhost:54323"
-	@echo "  API (Postgres)  : postgresql://postgres:postgres@localhost:54322/postgres"
+	@echo "  Supabase Studio : http://localhost:54423"
+	@echo "  API (Postgres)  : postgresql://postgres:postgres@localhost:54422/postgres"
 	@echo "  Redis           : redis://localhost:6379"
 	@echo "  RabbitMQ UI     : http://localhost:15672 (vidyai/vidyai_dev)"
 

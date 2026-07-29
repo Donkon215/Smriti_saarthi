@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Copy, Plus, Trash2, CheckCircle2, Eye, EyeOff } from "lucide-react";
 
-const ALL_SCOPES = ["tutor", "planner", "tests", "graph", "knowledge", "content"];
+const ALL_SCOPES = ["tutor", "retention", "planner", "mcq", "knowledge", "content"];
 
 function formatDate(iso: string | null) {
   if (!iso) return "Never";

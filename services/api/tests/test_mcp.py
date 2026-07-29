@@ -6,6 +6,7 @@ underlying service calls so tests stay fast and deterministic.
 The MCP tools are plain async functions — call them directly (no HTTP layer needed).
 """
 import uuid
+import inspect
 import pytest
 from datetime import date
 from unittest.mock import AsyncMock, patch, MagicMock
@@ -20,6 +21,135 @@ PARTNER_CTX = {
     "key_id": KEY_ID,
     "allowed_features": ["tutor", "retention", "planner", "mcq", "content"],
 }
+
+
+def test_public_tool_signatures_do_not_expose_api_keys():
+    from services.api.routers import mcp as mcp_router
+
+    tools = [
+        mcp_router.solve_doubt,
+        mcp_router.get_revision_deck,
+        mcp_router.submit_revision_result,
+        mcp_router.get_study_plan,
+        mcp_router.run_mcq_test,
+        mcp_router.submit_mcq_answers,
+        mcp_router.process_video,
+        mcp_router.get_video_status,
+    ]
+
+    assert all("_api_key" not in inspect.signature(tool).parameters for tool in tools)
+
+
+def test_embed_token_cannot_switch_student_scope():
+    from services.api.routers.mcp import _require_student_scope
+
+    partner = {
+        "token_type": "embed",
+        "student_id": STUDENT_ID,
+    }
+
+    _require_student_scope(partner, STUDENT_ID)
+    with pytest.raises(PermissionError, match="does not permit this student"):
+        _require_student_scope(partner, "different-student")
+
+
+def test_ensure_mapping_provisions_partner_student():
+    from services.api.routers.mcp import _ensure_mapping
+
+    client = MagicMock()
+    chain = MagicMock()
+    client.table.return_value = chain
+    for method in ("select", "eq", "maybe_single", "upsert"):
+        getattr(chain, method).return_value = chain
+    chain.execute.side_effect = [
+        MagicMock(data={"vidyai_user_id": None}),
+        MagicMock(data=[{}]),
+    ]
+    client.auth.admin.create_user.return_value = MagicMock(
+        user=MagicMock(id=str(USER_ID))
+    )
+
+    with patch(
+        "services.api.routers.mcp.get_supabase_service_client",
+        return_value=client,
+    ):
+        mapped_user = _ensure_mapping(PARTNER_ID, STUDENT_ID, "JEE")
+
+    assert mapped_user == USER_ID
+    assert chain.upsert.call_args.kwargs == {
+        "on_conflict": "partner_id,external_student_id"
+    }
+
+
+@pytest.mark.asyncio
+async def test_mcp_endpoint_uses_authorization_header():
+    from fastapi.responses import JSONResponse
+    from starlette.requests import Request
+    from services.api.routers import mcp as mcp_router
+
+    request = Request({
+        "type": "http",
+        "method": "POST",
+        "path": "/mcp/",
+        "headers": [(b"authorization", b"Bearer vida_live_header_key")],
+        "query_string": b"",
+        "server": ("test", 80),
+        "client": ("test", 123),
+        "scheme": "http",
+    })
+    middleware = mcp_router.MCPPartnerAuthMiddleware(
+        lambda scope, receive, send: None
+    )
+    call_next = AsyncMock(return_value=JSONResponse({"ok": True}))
+
+    with patch(
+        "services.api.routers.mcp.validate_partner_token",
+        return_value=PARTNER_CTX,
+    ) as validate:
+        response = await middleware.dispatch(request, call_next)
+
+    assert response.status_code == 200
+    validate.assert_called_once_with("vida_live_header_key")
+
+
+@pytest.mark.asyncio
+async def test_mcp_asgi_transport_initializes(app):
+    from httpx import ASGITransport, AsyncClient
+
+    payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": {"name": "pytest", "version": "1.0"},
+        },
+    }
+
+    with patch(
+        "services.api.routers.mcp.validate_partner_token",
+        return_value=PARTNER_CTX,
+    ), patch(
+        "services.api.middleware.get_allowed_origins",
+        return_value=set(),
+    ):
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(
+                transport=ASGITransport(app=app),
+                base_url="http://test",
+            ) as client:
+                response = await client.post(
+                    "/mcp/",
+                    headers={
+                        "Authorization": "Bearer vida_live_transport_test",
+                        "Accept": "application/json, text/event-stream",
+                    },
+                    json=payload,
+                )
+
+    assert response.status_code == 200
+    assert response.json()["result"]["serverInfo"]["name"] == "VidyAI MCP"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers
@@ -88,7 +218,6 @@ async def test_solve_doubt_returns_answer():
             student_id=STUDENT_ID,
             subject="Physics",
             language="en",
-            _api_key="vida_live_test",
         )
 
     assert result["answer"] == fake_result["answer"]
@@ -102,7 +231,7 @@ async def test_solve_doubt_auth_failure_raises():
 
     with patch("services.api.routers.mcp._auth_partner", side_effect=PermissionError("bad key")):
         with pytest.raises(PermissionError):
-            await solve_doubt(question="q", student_id="s", _api_key="bad")
+            await solve_doubt(question="q", student_id="s")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -131,9 +260,7 @@ async def test_get_revision_deck_returns_cards():
     with _patch_auth(), _patch_resolve(), _patch_ensure(), _patch_record(), \
          patch("services.api.routers.mcp.get_todays_deck", new=AsyncMock(return_value=fake_deck)):
 
-        result = await get_revision_deck(
-            student_id=STUDENT_ID, exam_type="JEE", _api_key="vida_live_test"
-        )
+        result = await get_revision_deck(student_id=STUDENT_ID, exam_type="JEE")
 
     assert result["total_due"] == 1
     assert len(result["cards"]) == 1
@@ -148,9 +275,7 @@ async def test_get_revision_deck_new_student_empty():
     with _patch_auth(), _patch_ensure(), _patch_record(), \
          patch("services.api.routers.mcp._resolve_student", return_value=None):
 
-        result = await get_revision_deck(
-            student_id="brand_new", exam_type="NEET", _api_key="vida_live_test"
-        )
+        result = await get_revision_deck(student_id="brand_new", exam_type="NEET")
 
     assert result["cards"] == []
     assert result["total_due"] == 0
@@ -183,7 +308,6 @@ async def test_submit_revision_result():
             concept_id=concept_id,
             quality_score=4,
             response_time_ms=1500,
-            _api_key="vida_live_test",
         )
 
     assert result["mastery_state"] == "reviewing"
@@ -201,7 +325,7 @@ async def test_submit_revision_result_unknown_student_raises():
         with pytest.raises(ValueError, match="not found"):
             await submit_revision_result(
                 student_id="ghost", concept_id=str(uuid.uuid4()),
-                quality_score=3, response_time_ms=500, _api_key="vida_live_test",
+                quality_score=3, response_time_ms=500,
             )
 
 
@@ -231,7 +355,6 @@ async def test_get_study_plan_existing_plan():
             student_id=STUDENT_ID,
             exam_type="JEE",
             exam_date=(date.today().replace(year=date.today().year + 1)).isoformat(),
-            _api_key="vida_live_test",
         )
 
     assert result["plan_date"] == date.today().isoformat()
@@ -261,7 +384,6 @@ async def test_get_study_plan_generates_for_new_student():
             student_id=STUDENT_ID,
             exam_type="JEE",
             exam_date=(date.today().replace(year=date.today().year + 1)).isoformat(),
-            _api_key="vida_live_test",
         )
 
     assert isinstance(result["slots"], list)
@@ -278,7 +400,6 @@ async def test_get_study_plan_new_student_empty():
         result = await get_study_plan(
             student_id="new_stu", exam_type="NEET",
             exam_date=(date.today().replace(year=date.today().year + 1)).isoformat(),
-            _api_key="vida_live_test",
         )
 
     assert result["slots"] == []
@@ -320,7 +441,6 @@ async def test_run_mcq_test_returns_questions():
             student_id=STUDENT_ID,
             exam_type="JEE",
             count=1,
-            _api_key="vida_live_test",
         )
 
     assert "session_id" in result
@@ -340,8 +460,8 @@ def test_auth_partner_invalid_key_raises():
     sb, chain, _ = _sb_mock()
     chain.execute.return_value = MagicMock(data=None)  # key not found
 
-    with patch("services.api.routers.mcp.get_supabase_service_client", return_value=sb):
-        with pytest.raises(PermissionError, match="Invalid or inactive"):
+    with patch("services.api.dependencies_partner.get_supabase_service_client", return_value=sb):
+        with pytest.raises(PermissionError, match="invalid_token"):
             _auth_partner("vida_live_nonexistent_key")
 
 
@@ -351,7 +471,7 @@ def test_auth_partner_inactive_key_raises():
     sb, chain, _ = _sb_mock()
     chain.execute.return_value = MagicMock(data={"id": KEY_ID, "partner_id": PARTNER_ID, "is_active": False, "expires_at": None})
 
-    with patch("services.api.routers.mcp.get_supabase_service_client", return_value=sb):
+    with patch("services.api.dependencies_partner.get_supabase_service_client", return_value=sb):
         with pytest.raises(PermissionError):
             _auth_partner("vida_live_inactive")
 
@@ -377,8 +497,8 @@ def test_auth_partner_monthly_limit_raises():
 
     chain.execute.side_effect = lambda: side()
 
-    with patch("services.api.routers.mcp.get_supabase_service_client", return_value=sb):
-        with pytest.raises(PermissionError, match="Monthly call limit"):
+    with patch("services.api.dependencies_partner.get_supabase_service_client", return_value=sb):
+        with pytest.raises(PermissionError, match="rate_limit"):
             _auth_partner("vida_live_over_limit")
 
 
