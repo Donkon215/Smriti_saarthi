@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { useState, useEffect } from "react";
 import { Menu, X, GraduationCap } from "lucide-react";
+import { BRAND } from "@/lib/brand";
 
 const navLinks = [
   { label: "Features", href: "#features" },
@@ -39,7 +40,7 @@ export function Navbar() {
             <div className="absolute -inset-0.5 rounded-xl bg-gradient-to-br from-blue-500 to-blue-400 opacity-0 group-hover:opacity-30 blur-md transition-opacity" />
           </div>
           <span className="text-xl font-bold bg-gradient-to-r from-gray-900 via-blue-800 to-blue-600 bg-clip-text text-transparent">
-            VidyAI
+            {BRAND.publicName}
           </span>
         </Link>
 

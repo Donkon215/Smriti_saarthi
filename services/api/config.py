@@ -2,6 +2,24 @@ from pydantic_settings import BaseSettings
 from functools import lru_cache
 
 
+class BrandConfig:
+    """Centralized brand configuration for Smriti Saarthi.
+    
+    public_product_name: User-facing product name
+    legacy_internal_name: Preserved for internal compatibility identifiers
+    tagline: Product tagline
+    support_email: Support contact email
+    """
+    public_product_name: str = "Smriti Saarthi"
+    short_name: str = "Smriti Saarthi"
+    tagline: str = "Nothing Forgotten. Everything Mastered."
+    legacy_internal_name: str = "VidyAI"
+    support_email: str = "support@vidyai.in"
+
+
+brand = BrandConfig()
+
+
 class Settings(BaseSettings):
     # Supabase
     supabase_url: str = ""

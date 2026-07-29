@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { GraduationCap } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
+import { BRAND } from "@/lib/brand";
 
 const linkGroups = [
   {
@@ -54,7 +55,7 @@ export function Footer() {
               <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-600 to-blue-500 flex items-center justify-center">
                 <GraduationCap className="w-4 h-4 text-white" />
               </div>
-              <span className="text-lg font-bold text-gray-900">VidyAI</span>
+              <span className="text-lg font-bold text-gray-900">{BRAND.publicName}</span>
             </Link>
             <p className="text-sm text-gray-500 leading-relaxed">
               AI-powered retention-first learning for India&rsquo;s most competitive exams.
@@ -85,7 +86,7 @@ export function Footer() {
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-8">
           <p className="text-sm text-gray-600">
-            © {new Date().getFullYear()} VidyAI. All rights reserved.
+            © {new Date().getFullYear()} {BRAND.publicName}. All rights reserved.
           </p>
           <p className="text-sm text-gray-600">
             Made with 💜 for Indian students

@@ -100,7 +100,7 @@ ${features.includes("tutor")     ? '  VidyAI.tutor("#vidyai-tutor");\n' : ""}${f
         <div className="text-center space-y-1">
           <div className="flex items-center justify-center gap-2 mb-3">
             <Zap className="h-6 w-6 text-primary" />
-            <span className="text-2xl font-bold">VidyAI Partners</span>
+            <span className="text-2xl font-bold">{BRAND.publicName} Partners</span>
           </div>
           <p className="text-sm text-muted-foreground">Set up your organisation in 4 steps</p>
         </div>

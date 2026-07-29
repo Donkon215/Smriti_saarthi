@@ -2,6 +2,7 @@
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { BRAND } from "@/lib/brand";
 import {
   Brain,
   RefreshCcw,
@@ -26,7 +27,7 @@ const features = [
     icon: RefreshCcw,
     title: "Smart Revision",
     description:
-      "Scientifically-driven spaced repetition engine based on the Ebbinghaus forgetting curve. VidyAI schedules your revisions at the optimal moment so you remember 95% of what you learn — forever.",
+      "Scientifically-driven spaced repetition engine based on the Ebbinghaus forgetting curve. " + BRAND.publicName + " schedules your revisions at the optimal moment so you remember 95% of what you learn — forever.",
     tag: "Retention",
     gradient: "from-blue-500 to-cyan-500",
   },

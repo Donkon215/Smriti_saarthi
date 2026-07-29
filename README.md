@@ -1,10 +1,14 @@
-# VidyAI — "Nothing Forgotten. Everything Mastered."
+# Smriti Saarthi — "Nothing Forgotten. Everything Mastered."
 
 > AI-powered cognitive companion for Indian competitive exam aspirants (JEE / NEET / UPSC). Combines a spaced-repetition retention engine, RAG-grounded doubt solver, adaptive test suite, and a Model Context Protocol (MCP) API that lets edtech partners embed every feature into their own LLM agents.
+
+**Note:** Internal compatibility identifiers (e.g., `vidyai://` URIs, `vida_live_*` API keys, database names, legacy domains) are preserved for backward compatibility.
 
 ---
 
 ## Demo Accounts
+
+**Note:** Demo account email addresses (@vidyai.in domain) are preserved for compatibility with existing tests and seed data.
 
 | Account | Email | Password |
 |---------|-------|----------|
@@ -30,12 +34,14 @@
 
 ## Product Overview
 
-VidyAI operates on **two business tracks** from a single shared FastAPI backend:
+Smriti Saarthi operates on **two business tracks** from a single shared FastAPI backend:
 
-| Track | URL | Users | Billing |
-|-------|-----|-------|---------|
+| Track | URL (legacy domain) | Users | Billing |
+|-------|---------------------|-------|---------|
 | **B2C Student Portal** | vidyai.in | JEE/NEET/UPSC students (16–28) | Razorpay · Free (10 doubts/day) + Pro |
 | **B2B MCP API** | api.vidyai.in/mcp | EdTech partners (PhysicsWallah, Unacademy, Udemy India) | Stripe · Starter (50k calls/mo) + Enterprise |
+
+**Note:** Domain names are preserved during Phase 0 rename. DNS migration will be planned separately.
 
 ---
 

@@ -1,3 +1,5 @@
+import { BRAND } from "@/lib/brand";
+
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-white via-blue-50/40 to-blue-100/50 overflow-hidden">
@@ -16,7 +18,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
               </svg>
             </div>
             <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-700 to-blue-500 bg-clip-text text-transparent">
-              VidyAI
+              {BRAND.publicName}
             </h1>
           </div>
           <p className="text-sm text-gray-500">AI-powered learning for JEE, NEET &amp; UPSC</p>

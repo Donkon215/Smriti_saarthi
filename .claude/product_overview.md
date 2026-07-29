@@ -2,22 +2,23 @@
 SECTION 1 — PRODUCT OVERVIEW
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-Product name : VidyAI
-Tagline : "Nothing forgotten. Everything mastered."
+Product name : Smriti Saarthi (public branding)
+Legacy name  : VidyAI (preserved in internal identifiers: vidyai:// URIs, vida_live_* keys, domains)
+Tagline : "Nothing Forgotten. Everything Mastered."
 Target users : JEE / NEET / UPSC aspirants (age 16–28, India)
 Core philosophy: The system must remember what each student studied, adapt to
 their pace, and act autonomously to ensure nothing is forgotten.
 It goes beyond content delivery into proactive cognitive companionship.
 
 TWO BUSINESS TRACKS:
-Track 1 (B2C) — vidyai.in
+Track 1 (B2C) — vidyai.in (legacy domain preserved)
 A direct student portal where users sign up, access all 5 features,
 subscribe via Razorpay (Free / Pro plans), and study daily.
 
-Track 2 (B2B / MCP) — api.vidyai.in/mcp
+Track 2 (B2B / MCP) — api.vidyai.in/mcp (legacy domain preserved)
 An MCP (Model Context Protocol) API that edtech companies (PhysicsWallah,
 Udemy India, Unacademy, etc.) embed into their own LLM agents to get
-VidyAI's AI features as a managed service. Billed via Stripe per call.
+Smriti Saarthi's AI features as a managed service. Billed via Stripe per call.
 Partners never build RAG, retention engines, or study planners themselves —
 they call VidyAI's MCP tools instead.
 
