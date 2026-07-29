@@ -97,6 +97,7 @@ class AskResponse(BaseModel):
     doubt_id: uuid.UUID
     answer: str
     answer_language: str
+    grounding_status: str  # "fully_grounded" | "partially_grounded" | "insufficient_evidence"
     sources: list[Source]
     related_concepts: list[dict]
     follow_up_suggestions: list[str]
