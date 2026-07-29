@@ -4,7 +4,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 import sentry_sdk
 
-from .config import get_settings
+from .config import get_settings, brand
 from .routers import auth, tutor, retention, planner, mcq, content, progress, syllabus, notifications, partner, mcp as mcp_router, knowledge, pdf_tests, embed
 from .middleware import RateLimitMiddleware, PartnerKeyMiddleware, DynamicCORSMiddleware
 
@@ -20,17 +20,17 @@ async def lifespan(app: FastAPI):
     get_supabase_service_client()
     if settings.sentry_dsn:
         sentry_sdk.init(dsn=settings.sentry_dsn, environment=settings.environment)
-    logger.info("VidyAI API starting", extra={"environment": settings.environment})
+    logger.info(f"{brand.public_product_name} API starting", extra={"environment": settings.environment})
     async with mcp_router.mcp_app.lifespan(mcp_router.mcp_app):
         yield
-    logger.info("VidyAI API shutting down")
+    logger.info(f"{brand.public_product_name} API shutting down")
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
 
     app = FastAPI(
-        title="VidyAI API",
+        title=f"{brand.public_product_name} API",
         version="1.0.0",
         docs_url="/docs" if settings.environment != "production" else None,
         redoc_url=None,

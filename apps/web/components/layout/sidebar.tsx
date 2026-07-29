@@ -11,6 +11,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { BRAND } from "@/lib/brand";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Home", icon: Home },
@@ -50,7 +51,7 @@ function SidebarContent({ user, onNavigate }: SidebarProps & { onNavigate?: () =
             </svg>
           </div>
           <span className="text-xl font-bold bg-gradient-to-r from-blue-700 to-blue-500 bg-clip-text text-transparent">
-            VidyAI
+            {BRAND.publicName}
           </span>
         </Link>
       </div>
@@ -119,7 +120,7 @@ export function MobileHeader({ user }: SidebarProps) {
             </svg>
           </div>
           <span className="text-lg font-bold bg-gradient-to-r from-blue-700 to-blue-500 bg-clip-text text-transparent">
-            VidyAI
+            {BRAND.publicName}
           </span>
         </Link>
         <Button variant="ghost" size="icon" onClick={() => setOpen(true)} className="h-9 w-9">

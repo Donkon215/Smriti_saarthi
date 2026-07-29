@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { BRAND } from "@/lib/brand";
 
 export default function LoginPage() {
   const googleEnabled = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === "true";
@@ -64,7 +65,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md space-y-6">
         <div className="flex items-center justify-center gap-2">
           <Zap className="h-6 w-6 text-primary" />
-          <span className="text-2xl font-bold">VidyAI Partners</span>
+          <span className="text-2xl font-bold">{BRAND.publicName} Partners</span>
         </div>
         <Card>
           <CardHeader>

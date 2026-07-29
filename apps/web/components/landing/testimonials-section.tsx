@@ -11,7 +11,7 @@ const testimonials = [
     initials: "AM",
     exam: "JEE Advanced",
     quote:
-      "I used to forget 70% of what I studied within a week. VidyAI's spaced repetition changed everything — I retained 95% of my Physics concepts over 3 months. It genuinely feels like a superpower.",
+      "I used to forget 70% of what I studied within a week. Smriti Saarthi's spaced repetition changed everything — I retained 95% of my Physics concepts over 3 months. It genuinely feels like a superpower.",
     stars: 5,
   },
   {
@@ -27,7 +27,7 @@ const testimonials = [
     initials: "RV",
     exam: "UPSC CSE",
     quote:
-      "The knowledge graph showed me connections between Economics, Governance, and History that I completely missed in my self-study. VidyAI made my answer writing more analytical and interconnected.",
+      "The knowledge graph showed me connections between Economics, Governance, and History that I completely missed in my self-study. Smriti Saarthi made my answer writing more analytical and interconnected.",
     stars: 5,
   },
   {
@@ -51,7 +51,7 @@ const testimonials = [
     initials: "AG",
     exam: "UPSC CSE",
     quote:
-      "I've used 5+ UPSC apps. VidyAI is the only one that actually helps me REMEMBER what I read. The combination of flashcards, AI revision, and analytics is unmatched.",
+      "I've used 5+ UPSC apps. Smriti Saarthi is the only one that actually helps me REMEMBER what I read. The combination of flashcards, AI revision, and analytics is unmatched.",
     stars: 5,
   },
 ];

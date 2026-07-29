@@ -3,11 +3,12 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
 import { Toaster } from "@/components/ui/sonner";
+import { BRAND } from "@/lib/brand";
 
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "VidyAI — Nothing forgotten. Everything mastered.",
+  title: `${BRAND.publicName} — ${BRAND.tagline}`,
   description: "AI-powered retention-first learning for JEE, NEET & UPSC aspirants",
   manifest: "/manifest.json",
 };
