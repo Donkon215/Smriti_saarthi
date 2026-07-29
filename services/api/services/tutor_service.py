@@ -104,6 +104,49 @@ async def answer_doubt(
         extra={"grounding_status": grounding_status, "chunks": len(chunks)},
     )
 
+    # 2.6. Resolve related concepts from chapter/subject
+    related_concepts = []
+    concept_id_for_logging = None
+    if chapter_id:
+        # If chapter is specified, get concepts from that chapter
+        try:
+            concepts_result = client.table("concepts").select(
+                "id, name, description, difficulty_level"
+            ).eq("chapter_id", str(chapter_id)).limit(3).execute()
+            if concepts_result.data:
+                related_concepts = [
+                    {
+                        "concept_id": c["id"],
+                        "name": c["name"],
+                        "description": c.get("description", ""),
+                        "difficulty_level": c.get("difficulty_level", "Medium"),
+                    }
+                    for c in concepts_result.data
+                ]
+                # Use first concept for event logging
+                concept_id_for_logging = concepts_result.data[0]["id"]
+        except Exception as e:
+            logger.warning("Failed to fetch concepts", extra={"error": str(e)})
+    elif subject_id:
+        # If only subject, get a few representative concepts
+        try:
+            concepts_result = client.table("concepts").select(
+                "id, name, description, difficulty_level"
+            ).eq("subject_id", str(subject_id)).limit(3).execute()
+            if concepts_result.data:
+                related_concepts = [
+                    {
+                        "concept_id": c["id"],
+                        "name": c["name"],
+                        "description": c.get("description", ""),
+                        "difficulty_level": c.get("difficulty_level", "Medium"),
+                    }
+                    for c in concepts_result.data
+                ]
+                concept_id_for_logging = concepts_result.data[0]["id"]
+        except Exception as e:
+            logger.warning("Failed to fetch concepts", extra={"error": str(e)})
+
     # 3. Build RAG answer via Gemini
     answer, sources, follow_ups, tokens_used = await _call_llm(
         question, chunks, language, grounding_status
@@ -138,12 +181,31 @@ async def answer_doubt(
         "tokens_used": tokens_used,
         "latency_ms": latency_ms,
         "parent_doubt_id": str(parent_doubt_id) if parent_doubt_id else None,
+        "related_concept_ids": [c["concept_id"] for c in related_concepts] if related_concepts else [],
     }).execute()
 
     doubt_id = uuid.UUID(doubt_row.data[0]["id"])
 
-    # 5. Log concept_interaction_event (skip — concept_id not available from RAG chunks)
-    # concept_interaction_events requires a non-null concept_id; skip for now
+    # 5. Log concept_interaction_event when concept is identified
+    if concept_id_for_logging:
+        try:
+            client.table("concept_interaction_events").insert({
+                "user_id": str(user_id),
+                "session_id": str(session_id),
+                "concept_id": str(concept_id_for_logging),
+                "interaction_type": "tutor_question",
+                "metadata": {
+                    "doubt_id": str(doubt_id),
+                    "question": question[:200],  # Truncate for storage
+                    "grounding_status": grounding_status,
+                },
+            }).execute()
+            logger.info("Concept interaction logged", extra={
+                "concept_id": str(concept_id_for_logging),
+                "doubt_id": str(doubt_id),
+            })
+        except Exception as e:
+            logger.warning("Failed to log concept interaction", extra={"error": str(e)})
 
     return {
         "doubt_id": doubt_id,
@@ -151,7 +213,7 @@ async def answer_doubt(
         "answer_language": language,
         "grounding_status": grounding_status,
         "sources": sources,
-        "related_concepts": [],
+        "related_concepts": related_concepts,
         "follow_up_suggestions": follow_ups,
         "tokens_used": tokens_used,
         "latency_ms": latency_ms,

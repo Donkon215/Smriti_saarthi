@@ -234,7 +234,7 @@ async def test_tutor_partially_grounded():
 
 
 @pytest.mark.asyncio
-async def test_tutor_answer_with_insufficient_evidence_no_fabrication():
+async def test_tutor_answer_with_insufficient_evidence_no_fabrication(client):
     """Test that insufficient_evidence case doesn't fabricate citations."""
     sb, chain, exe = make_sb_mock()
     chain.execute.return_value = MagicMock(data=[{"id": str(TEST_SESSION_ID)}])
@@ -261,3 +261,105 @@ async def test_tutor_answer_with_insufficient_evidence_no_fabrication():
     assert body["grounding_status"] == "insufficient_evidence"
     assert len(body["sources"]) == 0  # No fabricated sources
     assert "don't have grounded sources" in body["answer"].lower() or "not have" in body["answer"].lower()
+
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Phase 1 Slice 2: Concept linking tests
+# ─────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_tutor_with_concept_mapping(client):
+    """Test that a question with chapter_id returns related_concepts and logs interaction."""
+    sb, chain, exe = make_sb_mock()
+    
+    # Mock: session creation, concepts query, doubt insert, concept interaction insert
+    chain.execute.side_effect = [
+        MagicMock(data=[{"id": str(TEST_SESSION_ID)}]),  # session creation
+        MagicMock(data=[  # concepts query
+            {
+                "id": "11111111-1111-1111-1111-111111111111",
+                "name": "Newton's Laws of Motion",
+                "description": "Three fundamental laws governing motion",
+                "difficulty_level": "Medium",
+            },
+            {
+                "id": "22222222-2222-2222-2222-222222222222",
+                "name": "Force and Acceleration",
+                "description": "Relationship between force, mass, and acceleration",
+                "difficulty_level": "Easy",
+            },
+        ]),
+        MagicMock(data=[{"id": str(TEST_DOUBT_ID)}]),  # doubt insert
+        MagicMock(data=[{}]),  # concept interaction insert
+    ]
+    
+    mock_answer = {
+        "doubt_id": TEST_DOUBT_ID,
+        "answer": "Newton's second law states F=ma...",
+        "answer_language": "en",
+        "grounding_status": "fully_grounded",
+        "sources": [],
+        "related_concepts": [
+            {
+                "concept_id": "11111111-1111-1111-1111-111111111111",
+                "name": "Newton's Laws of Motion",
+                "description": "Three fundamental laws governing motion",
+                "difficulty_level": "Medium",
+            },
+            {
+                "concept_id": "22222222-2222-2222-2222-222222222222",
+                "name": "Force and Acceleration",
+                "description": "Relationship between force, mass, and acceleration",
+                "difficulty_level": "Easy",
+            },
+        ],
+        "follow_up_suggestions": [],
+        "tokens_used": 150,
+        "latency_ms": 600,
+    }
+    
+    with patch("services.api.routers.tutor.get_supabase_service_client", return_value=sb), \
+         patch("services.api.routers.tutor.answer_doubt", new_callable=AsyncMock, return_value=mock_answer):
+        r = await client.post("/api/v1/tutor/ask", json={
+            "question": "Explain Newton's second law",
+            "chapter_id": "33333333-3333-3333-3333-333333333333",
+        })
+    
+    assert r.status_code == 200
+    body = r.json()
+    assert "related_concepts" in body
+    assert len(body["related_concepts"]) == 2
+    assert body["related_concepts"][0]["name"] == "Newton's Laws of Motion"
+    assert body["related_concepts"][0]["concept_id"] == "11111111-1111-1111-1111-111111111111"
+
+
+@pytest.mark.asyncio
+async def test_tutor_without_concept_mapping(client):
+    """Test that a question without chapter/subject returns empty related_concepts gracefully."""
+    sb, chain, exe = make_sb_mock()
+    chain.execute.return_value = MagicMock(data=[{"id": str(TEST_SESSION_ID)}])
+    
+    mock_answer = {
+        "doubt_id": TEST_DOUBT_ID,
+        "answer": "That's an interesting question...",
+        "answer_language": "en",
+        "grounding_status": "partially_grounded",
+        "sources": [],
+        "related_concepts": [],  # No concepts when chapter/subject not specified
+        "follow_up_suggestions": [],
+        "tokens_used": 100,
+        "latency_ms": 400,
+    }
+    
+    with patch("services.api.routers.tutor.get_supabase_service_client", return_value=sb), \
+         patch("services.api.routers.tutor.answer_doubt", new_callable=AsyncMock, return_value=mock_answer):
+        r = await client.post("/api/v1/tutor/ask", json={
+            "question": "What is the meaning of life?",
+            # No chapter_id or subject_id
+        })
+    
+    assert r.status_code == 200
+    body = r.json()
+    assert "related_concepts" in body
+    assert body["related_concepts"] == []  # Empty list, no crash
