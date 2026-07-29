@@ -86,7 +86,7 @@ export function Footer() {
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-8">
           <p className="text-sm text-gray-600">
-            © {new Date().getFullYear()} VidyAI. All rights reserved.
+            © {new Date().getFullYear()} {BRAND.publicName}. All rights reserved.
           </p>
           <p className="text-sm text-gray-600">
             Made with 💜 for Indian students

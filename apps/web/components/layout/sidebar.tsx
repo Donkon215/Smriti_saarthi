@@ -120,7 +120,7 @@ export function MobileHeader({ user }: SidebarProps) {
             </svg>
           </div>
           <span className="text-lg font-bold bg-gradient-to-r from-blue-700 to-blue-500 bg-clip-text text-transparent">
-            VidyAI
+            {BRAND.publicName}
           </span>
         </Link>
         <Button variant="ghost" size="icon" onClick={() => setOpen(true)} className="h-9 w-9">

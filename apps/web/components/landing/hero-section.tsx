@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { BRAND } from "@/lib/brand";
 import { ArrowRight, Sparkles } from "lucide-react";
 
 const Antigravity = dynamic(() => import("@/components/Antigravity"), {
@@ -60,7 +61,7 @@ export function HeroSection() {
 
         {/* Subtitle */}
         <p className="text-lg sm:text-xl text-gray-500 max-w-2xl mx-auto mb-10 leading-relaxed animate-fade-in-up animation-delay-200">
-          VidyAI uses <span className="text-gray-900 font-medium">spaced repetition</span>,{" "}
+          {BRAND.publicName} uses <span className="text-gray-900 font-medium">spaced repetition</span>,{" "}
           <span className="text-gray-900 font-medium">adaptive AI tutoring</span>, and{" "}
           <span className="text-gray-900 font-medium">knowledge graphs</span> to transform how you
           study — so you retain more, stress less, and crack your dream exam.
