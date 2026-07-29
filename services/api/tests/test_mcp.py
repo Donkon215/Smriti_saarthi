@@ -149,7 +149,9 @@ async def test_mcp_asgi_transport_initializes(app):
                 )
 
     assert response.status_code == 200
-    assert response.json()["result"]["serverInfo"]["name"] == "VidyAI MCP"
+    from api.config import get_brand_config
+    brand = get_brand_config()
+    assert response.json()["result"]["serverInfo"]["name"] == f"{brand.public_product_name} MCP"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Helpers

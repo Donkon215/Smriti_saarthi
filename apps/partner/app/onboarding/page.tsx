@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
+import { BRAND } from "@/lib/brand";
 import { Zap, Building2, Code2, CheckCircle2, ArrowRight, Copy, Key } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -156,7 +157,7 @@ ${features.includes("tutor")     ? '  VidyAI.tutor("#vidyai-tutor");\n' : ""}${f
           <Card>
             <CardHeader>
               <CardTitle>Choose features to embed</CardTitle>
-              <CardDescription>Select which VidyAI widgets you want. Change anytime in Settings.</CardDescription>
+              <CardDescription>Select which {BRAND.publicName} widgets you want. Change anytime in Settings.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="grid grid-cols-2 gap-3">
@@ -227,7 +228,7 @@ ${features.includes("tutor")     ? '  VidyAI.tutor("#vidyai-tutor");\n' : ""}${f
               <div>
                 <h2 className="text-xl font-bold">Organisation ready!</h2>
                 <p className="text-sm text-muted-foreground mt-1">
-                  <strong>{partnerName}</strong> is set up on VidyAI Partners.
+                  <strong>{partnerName}</strong> is set up on {BRAND.publicName} Partners.
                 </p>
               </div>
               <div className="rounded-lg border bg-card p-4 w-full text-left space-y-2">

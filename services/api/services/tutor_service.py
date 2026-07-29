@@ -3,6 +3,7 @@ import time
 import logging
 from typing import Any
 
+from ..config import get_brand_config
 from ..utils.supabase_client import get_supabase_service_client
 
 logger = logging.getLogger(__name__)
@@ -106,8 +107,9 @@ async def _call_llm(
             "en": "Answer in English.",
         }.get(language, "Answer in English.")
 
+        brand = get_brand_config()
         system = (
-            f"You are VidyAI, an expert tutor for JEE/NEET/UPSC students. {lang_instruction} "
+            f"You are {brand.public_product_name}, an expert tutor for JEE/NEET/UPSC students. {lang_instruction} "
             "Be concise, accurate, and always cite your sources using [SOURCE N] markers."
         )
 
